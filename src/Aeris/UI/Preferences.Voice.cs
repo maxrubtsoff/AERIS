@@ -19,33 +19,7 @@ public partial class Preferences
 
         Card(AppLocale.T("Голос и Капля", "Voice & Drop"), () =>
         {
-            var uiCodes = new[] { AppLocale.Auto, AppLocale.Russian, AppLocale.English };
-            var sysIso = AppLocale.DetectSystemLanguage().ToUpperInvariant();
-            var uiLabels = new[]
-            {
-                AppLocale.T($"Авто (система · {sysIso})", $"Auto (System · {sysIso})"),
-                "Русский",
-                "English"
-            };
-            var wakeBox = Field(AppLocale.T("Имя для вызова", "Wake name"), edit.Name, v => edit.Name = v, 200);
-            var uiLangCombo = Select(AppLocale.T("Язык интерфейса", "Interface language"), uiLabels,
-                Math.Max(0, Array.IndexOf(uiCodes, AppLocale.NormalizeUiSetting(edit.Language))),
-                i =>
-                {
-                    var selected = uiCodes[Math.Clamp(i, 0, uiCodes.Length - 1)];
-                    bool changed = selected != edit.Language;
-                    edit.Language = selected;
-                    if (changed) edit.ApplyLanguageDefaults(selected);
-                });
-            uiLangCombo.SelectionChanged += (_, _) =>
-            {
-                var selected = uiCodes[Math.Clamp(uiLangCombo.SelectedIndex, 0, uiCodes.Length - 1)];
-                var resolved = AppLocale.ResolveUi(selected);
-                var currentName = wakeBox.Text.Trim();
-                if (string.Equals(currentName, "Аэрис", StringComparison.OrdinalIgnoreCase) ||
-                    string.Equals(currentName, "Aeris", StringComparison.OrdinalIgnoreCase))
-                    wakeBox.Text = AppLocale.DefaultWakeName(resolved);
-            };
+            wakeNameBox = Field(AppLocale.T("Имя для вызова", "Wake name"), edit.Name, v => edit.Name = v, 200);
             Toggle(AppLocale.T("Слушать микрофон", "Listen to microphone"), edit.Voice.Microphone,
                 value => edit.Voice = edit.Voice with { Microphone = value });
             voiceStatus = new TextBlock

@@ -13,18 +13,24 @@
         <Border Background="{StaticResource Panel}" BorderThickness="0,0,1,0" BorderBrush="#1B2B44" Padding="14,20,14,16">
             <DockPanel>
                 <StackPanel DockPanel.Dock="Top" Margin="6,0,6,16">
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <Ellipse Width="22" Height="22" Margin="0,0,10,0">
-                            <Ellipse.Fill>
-                                <RadialGradientBrush GradientOrigin=".35,.3" Center=".5,.5" RadiusX=".6" RadiusY=".6">
-                                    <GradientStop Color="#7DD3FC" Offset="0"/>
-                                    <GradientStop Color="#0284C7" Offset=".55"/>
-                                    <GradientStop Color="#312E81" Offset="1"/>
-                                </RadialGradientBrush>
-                            </Ellipse.Fill>
-                        </Ellipse>
-                        <TextBlock Text="AERIS" FontSize="16" Foreground="{StaticResource Ink}" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                    </StackPanel>
+                    <DockPanel VerticalAlignment="Center">
+                        <Button x:Name="LangBtn" DockPanel.Dock="Right" Padding="8,3" FontSize="11.5"
+                                Background="#15233A" Foreground="{StaticResource Dim}" VerticalAlignment="Center"
+                                Content="AUTO" ToolTip="Язык интерфейса / Interface language"
+                                AutomationProperties.Name="Язык интерфейса"/>
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Ellipse Width="22" Height="22" Margin="0,0,10,0">
+                                <Ellipse.Fill>
+                                    <RadialGradientBrush GradientOrigin=".35,.3" Center=".5,.5" RadiusX=".6" RadiusY=".6">
+                                        <GradientStop Color="#7DD3FC" Offset="0"/>
+                                        <GradientStop Color="#0284C7" Offset=".55"/>
+                                        <GradientStop Color="#312E81" Offset="1"/>
+                                    </RadialGradientBrush>
+                                </Ellipse.Fill>
+                            </Ellipse>
+                            <TextBlock Text="AERIS" FontSize="16" Foreground="{StaticResource Ink}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </DockPanel>
                     <TextBox x:Name="SearchBox" Margin="0,14,0,0" ToolTip="Поиск по настройкам"
                              AutomationProperties.Name="Поиск по настройкам" FontSize="13" Padding="9,6"/>
                 </StackPanel>

@@ -334,15 +334,17 @@ internal static partial class Program
             Assert(reloadedBrain.SelectedItem is PlannerRef rpr && rpr.Kind == Model.Flash, "reloaded primary not reflected in UI");
             view3.Cancel.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
 
-            // Test UI localization switching (RU -> EN -> Auto) and Whisper language setting
+            // Test UI localization switching (RU -> EN -> Auto) via compact sidebar badge and Whisper language setting
             host.Settings();
             var viewLang = host.PreferencesWindow!;
             viewLang.Navigate("Основное");
             viewLang.UpdateLayout();
-            var uiLangCombo = Under<ComboBox>(viewLang.Body).Single(c => AutomationProperties.GetName(c) == "Язык интерфейса");
             var whisperLangCombo = Under<ComboBox>(viewLang.Body).Single(c => AutomationProperties.GetName(c) == "Язык Whisper");
-            Assert(uiLangCombo.Items.Count == 3 && whisperLangCombo.Items.Count >= 4, "language combos item count");
-            uiLangCombo.SelectedIndex = 2; // English
+            Assert(viewLang.LangBtn.Content?.ToString() == "AUTO" && whisperLangCombo.Items.Count >= 4, "language controls");
+            viewLang.LangBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); // AUTO -> RU
+            Assert(viewLang.LangBtn.Content?.ToString() == "RU", "lang badge RU");
+            viewLang.LangBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); // RU -> EN
+            Assert(viewLang.LangBtn.Content?.ToString() == "EN", "lang badge EN");
             whisperLangCombo.SelectedIndex = 1; // Auto-detect spoken language
             viewLang.Save.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Assert(host.PreferencesWindow == null, "language save failed: " + viewLang.Error.Text);
@@ -358,7 +360,7 @@ internal static partial class Program
             await Until(() => viewEn.IsVisible, "EN preferences visible");
             await Task.Delay(80);
             viewEn.UpdateLayout();
-            Assert(viewEn.Title == "AERIS • Settings" && viewEn.Save.Content?.ToString() == "Save", "EN chrome labels");
+            Assert(viewEn.Title == "AERIS • Settings" && viewEn.Save.Content?.ToString() == "Save" && viewEn.LangBtn.Content?.ToString() == "EN", "EN chrome labels");
             viewEn.SearchBox.Text = "proxy";
             await Task.Delay(25);
             Assert(viewEn.Heading.Text == "Models & Network", $"EN search 'proxy' went to {viewEn.Heading.Text}");
@@ -372,7 +374,8 @@ internal static partial class Program
                     $"EN clipped control: x={x:F1}, w={input.ActualWidth:F1}, body={viewEn.Body.ActualWidth:F1}");
             }
             // Restore Auto UI + Auto Whisper language
-            Under<ComboBox>(viewEn.Body).Single(c => AutomationProperties.GetName(c) == "Interface language").SelectedIndex = 0;
+            viewEn.LangBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); // EN -> AUTO
+            Assert(viewEn.LangBtn.Content?.ToString() == "AUTO", "lang badge AUTO");
             Under<ComboBox>(viewEn.Body).Single(c => AutomationProperties.GetName(c) == "Whisper language").SelectedIndex = 0;
             viewEn.Save.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Assert(host.PreferencesWindow == null && host.Options.Language == AppLocale.Auto &&

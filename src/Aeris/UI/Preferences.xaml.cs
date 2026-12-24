@@ -20,13 +20,17 @@ public partial class Preferences : Window
     readonly List<Action> apply = [];
     StackPanel content = null!;
     string activePage = "";
+    string selectedUiLanguage = AppLocale.Auto;
+    TextBox? wakeNameBox;
 
     internal Preferences(Desktop desktop, AppWindow? active)
     {
         InitializeComponent();
         this.desktop = desktop;
         edit = JsonSerializer.Deserialize<Options>(JsonSerializer.Serialize(desktop.Options))!;
+        selectedUiLanguage = AppLocale.NormalizeUiSetting(edit.Language);
         ApplyChromeLocalization();
+        SetupLanguageSwitch();
         SourceInitialized += (_, _) => Native.SetWindowDisplayAffinity(this.Hwnd(), 0x11);
         var screen = desktop.Screen;
         var area = screen.Work;
@@ -94,6 +98,49 @@ public partial class Preferences : Window
         AutomationProperties.SetName(ExportBtn, exportTip);
         Save.Content = AppLocale.T("Сохранить", "Save");
         Cancel.Content = AppLocale.T("Отмена", "Cancel");
+        AutomationProperties.SetName(LangBtn, AppLocale.T("Язык интерфейса", "Interface language"));
+    }
+
+    void SetupLanguageSwitch()
+    {
+        var order = new[] { AppLocale.Auto, AppLocale.Russian, AppLocale.English };
+        void RefreshBadge()
+        {
+            var sysIso = AppLocale.DetectSystemLanguage().ToUpperInvariant();
+            LangBtn.Content = selectedUiLanguage switch
+            {
+                AppLocale.Russian => "RU",
+                AppLocale.English => "EN",
+                _ => "AUTO"
+            };
+            LangBtn.ToolTip = selectedUiLanguage switch
+            {
+                AppLocale.Russian => AppLocale.T("Язык интерфейса: Русский (нажмите для переключения)", "Interface language: Русский (click to switch)"),
+                AppLocale.English => AppLocale.T("Язык интерфейса: English (нажмите для переключения)", "Interface language: English (click to switch)"),
+                _ => AppLocale.T($"Язык интерфейса: Авто ({sysIso}) — нажмите для переключения", $"Interface language: Auto ({sysIso}) — click to switch")
+            };
+        }
+
+        RefreshBadge();
+        LangBtn.Click += (_, _) =>
+        {
+            int next = (Math.Max(0, Array.IndexOf(order, selectedUiLanguage)) + 1) % order.Length;
+            selectedUiLanguage = order[next];
+            RefreshBadge();
+            if (wakeNameBox != null)
+            {
+                var currentName = wakeNameBox.Text.Trim();
+                if (string.Equals(currentName, "Аэрис", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(currentName, "Aeris", StringComparison.OrdinalIgnoreCase))
+                    wakeNameBox.Text = AppLocale.DefaultWakeName(AppLocale.ResolveUi(selectedUiLanguage));
+            }
+        };
+        apply.Add(() =>
+        {
+            bool changed = selectedUiLanguage != edit.Language;
+            edit.Language = selectedUiLanguage;
+            if (changed) edit.ApplyLanguageDefaults(selectedUiLanguage);
+        });
     }
 
     void SetupSearch()
