@@ -240,6 +240,52 @@ public class NativeAgentProtocolTests
         ChatCompletionsAdapter.ClearMandatoryReasoningCache();
     }
 
+    [Fact]
+    public async Task ResponsesAdapterRetriesOnceWithLowWhenModelRejectsEffortNone()
+    {
+        ResponsesAdapter.ClearMandatoryReasoningCache();
+        var bodies = new List<string>();
+        var handler = new FakeHttpHandler(req =>
+        {
+            var body = req.Content!.ReadAsStringAsync().GetAwaiter().GetResult();
+            bodies.Add(body);
+            if (bodies.Count == 1)
+            {
+                return new HttpResponseMessage(System.Net.HttpStatusCode.BadRequest)
+                {
+                    Content = new StringContent("""{"error":{"code":"unsupported_value","param":"reasoning.effort","message":"Unsupported value: 'none' is not supported with the 'gpt-6.2-sol' model. Supported values are: 'low', 'medium', 'high', 'xhigh', and 'max'."}}""",
+                        System.Text.Encoding.UTF8, "application/json")
+                };
+            }
+            var sse = string.Join("\n",
+                """data: {"type":"response.created","response":{"id":"resp_sol_1"}}""",
+                """data: {"type":"response.completed","response":{"id":"resp_sol_1","status":"completed","output":[{"type":"message","content":[{"type":"output_text","text":"Готово"}]}],"usage":{"input_tokens":50,"output_tokens":10,"total_tokens":60}}}""",
+                "");
+            return new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+            {
+                Content = new StringContent(sse, System.Text.Encoding.UTF8, "text/event-stream")
+            };
+        });
+
+        using var conn = new ProviderConnection(new NoopAccounting(), _ => "sk-test", handler, null, _ => Task.FromResult("oauth-tok"));
+        var profile = new ModelProfile(
+            "gpt-6.2-sol", ModelApi.Responses,
+            "https://api.openai.com/v1/responses", 0m, 0m, Vision: true, UseChatGptOAuth: true);
+        var query = new Query(Guid.NewGuid(), Guid.NewGuid(), Model.Custom, "", 2048)
+        {
+            Profile = profile,
+            Agent = new AgentTurn([AgentMessage.User("Тест")], [SampleTool()], ReasoningEffort: "none")
+        };
+
+        var reply = await conn.AskAsync(query, CancellationToken.None);
+        Assert.Equal("Готово", reply.Text);
+        Assert.Equal(2, bodies.Count);
+        Assert.Contains("\"effort\":\"none\"", bodies[0]);
+        Assert.Contains("\"effort\":\"low\"", bodies[1]);
+        Assert.True(ResponsesAdapter.IsReasoningMandatory(query));
+        ResponsesAdapter.ClearMandatoryReasoningCache();
+    }
+
     sealed class FakeHttpHandler(Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>

@@ -277,6 +277,45 @@ internal sealed partial class ChatCompletionsAdapter : JsonAdapter
 
 internal sealed partial class ResponsesAdapter : JsonAdapter
 {
+    static readonly ConcurrentDictionary<string, byte> mandatoryReasoningModels = new(StringComparer.OrdinalIgnoreCase);
+
+    static string MandatoryKey(Query query) =>
+        $"{(query.Profile?.Endpoint ?? Wire.Endpoint(query.Model)).GetLeftPart(UriPartial.Authority)}|{query.ModelId}";
+
+    internal static bool IsReasoningMandatory(Query query) =>
+        mandatoryReasoningModels.ContainsKey(MandatoryKey(query));
+
+    internal static void MarkReasoningMandatory(Query query) =>
+        mandatoryReasoningModels[MandatoryKey(query)] = 1;
+
+    internal static void ClearMandatoryReasoningCache() => mandatoryReasoningModels.Clear();
+
+    internal static bool IsNoneReasoningUnsupportedError(HttpRequestException ex)
+    {
+        if (ex.StatusCode != HttpStatusCode.BadRequest) return false;
+        var text = (ex.Data["detail"] as string) ?? ex.Message ?? "";
+        return (text.Contains("reasoning.effort", StringComparison.OrdinalIgnoreCase)
+                || text.Contains("reasoning", StringComparison.OrdinalIgnoreCase))
+            && (text.Contains("'none' is not supported", StringComparison.OrdinalIgnoreCase)
+                || text.Contains("\"none\" is not supported", StringComparison.OrdinalIgnoreCase)
+                || text.Contains("unsupported_value", StringComparison.OrdinalIgnoreCase)
+                || text.Contains("reasoning is mandatory", StringComparison.OrdinalIgnoreCase));
+    }
+
+    public override async Task<Reply> Send(ProviderConnection connection, Query query, CancellationToken token)
+    {
+        try
+        {
+            return await connection.Post(query, Encode(query), Authorize, this, token).ConfigureAwait(false);
+        }
+        catch (HttpRequestException ex) when (!IsReasoningMandatory(query) && IsNoneReasoningUnsupportedError(ex))
+        {
+            // Model rejected reasoning.effort="none" on request validation (HTTP 400, unbilled); remember and retry once with "low".
+            MarkReasoningMandatory(query);
+            return await connection.Post(query, Encode(query), Authorize, this, token).ConfigureAwait(false);
+        }
+    }
+
     internal override byte[] Encode(Query query)
     {
         if (query.Agent is { } agent) return EncodeAgent(query, agent);
@@ -294,8 +333,12 @@ internal sealed partial class ResponsesAdapter : JsonAdapter
         else if (oauthPlan) body["instructions"] = "You are a helpful assistant.";
         if (query.Model is Model.Luna or Model.LunaFast or Model.Terra)
         {
-            body["reasoning"] = new { effort = "none" };
+            body["reasoning"] = new { effort = IsReasoningMandatory(query) ? "low" : "none" };
             body["service_tier"] = query.Model == Model.LunaFast ? "fast" : "default";
+        }
+        else if (oauthPlan && IsReasoningMandatory(query))
+        {
+            body["reasoning"] = new { effort = "low" };
         }
         else if (!string.IsNullOrWhiteSpace(query.Profile?.ServiceTier))
         {
@@ -371,7 +414,9 @@ internal sealed partial class ResponsesAdapter : JsonAdapter
                 query.Profile.Endpoint.Host.EndsWith("openai.com", StringComparison.OrdinalIgnoreCase));
         if (supportsReasoning)
         {
-            body["reasoning"] = new { effort = string.IsNullOrWhiteSpace(agent.ReasoningEffort) ? "low" : agent.ReasoningEffort };
+            var eff = string.IsNullOrWhiteSpace(agent.ReasoningEffort) ? "low" : agent.ReasoningEffort;
+            if (eff == "none" && IsReasoningMandatory(query)) eff = "low";
+            body["reasoning"] = new { effort = eff };
         }
         if (query.Model is Model.Luna or Model.LunaFast or Model.Terra)
         {
