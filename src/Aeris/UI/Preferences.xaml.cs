@@ -26,6 +26,7 @@ public partial class Preferences : Window
         InitializeComponent();
         this.desktop = desktop;
         edit = JsonSerializer.Deserialize<Options>(JsonSerializer.Serialize(desktop.Options))!;
+        ApplyChromeLocalization();
         SourceInitialized += (_, _) => Native.SetWindowDisplayAffinity(this.Hwnd(), 0x11);
         var screen = desktop.Screen;
         var area = screen.Work;
@@ -77,9 +78,27 @@ public partial class Preferences : Window
         catch { TodaySpend.Text = "—"; }
     }
 
+    void ApplyChromeLocalization()
+    {
+        Title = AppLocale.T("AERIS • Настройки", "AERIS • Settings");
+        var searchLabel = AppLocale.T("Поиск по настройкам", "Search settings");
+        SearchBox.ToolTip = searchLabel;
+        AutomationProperties.SetName(SearchBox, searchLabel);
+        TodayLabel.Text = AppLocale.T("Сегодня", "Today");
+        StopLabel.Text = AppLocale.T("Стоп", "Stop");
+        var importTip = AppLocale.T("Загрузить настройки из файла", "Import settings from file");
+        ImportBtn.ToolTip = importTip;
+        AutomationProperties.SetName(ImportBtn, importTip);
+        var exportTip = AppLocale.T("Сохранить настройки в файл", "Export settings to file");
+        ExportBtn.ToolTip = exportTip;
+        AutomationProperties.SetName(ExportBtn, exportTip);
+        Save.Content = AppLocale.T("Сохранить", "Save");
+        Cancel.Content = AppLocale.T("Отмена", "Cancel");
+    }
+
     void SetupSearch()
     {
-        const string placeholder = "Поиск…";
+        string placeholder = AppLocale.T("Поиск…", "Search…");
         SearchBox.Text = placeholder;
         SearchBox.Foreground = (Brush)FindResource("Dim");
         SearchBox.GotKeyboardFocus += (_, _) =>
@@ -129,7 +148,9 @@ public partial class Preferences : Window
         }
         catch (Exception ex) when (ex is FormatException or ArgumentException or IOException or UnauthorizedAccessException)
         {
-            Error.Text = ex is IOException or UnauthorizedAccessException ? "Не удалось сохранить настройки." : ex.Message;
+            Error.Text = ex is IOException or UnauthorizedAccessException
+                ? AppLocale.T("Не удалось сохранить настройки.", "Failed to save settings.")
+                : ex.Message;
         }
     }
 
@@ -260,7 +281,7 @@ public partial class Preferences : Window
         Field(caption, initial.ToString(), value =>
         {
             if (!int.TryParse(value, out var n) || n < min || n > max)
-                throw new FormatException($"{caption}: введите от {min} до {max}.");
+                throw new FormatException(AppLocale.T($"{caption}: введите от {min} до {max}.", $"{caption}: enter a value from {min} to {max}."));
             assign(n);
         }, 104);
     }
@@ -299,28 +320,40 @@ public partial class Preferences : Window
         }
         catch (Exception ex) when (ex is NotSupportedException or ArgumentException or InvalidOperationException or FormatException)
         {
-            throw new FormatException("Нужно сочетание клавиш, например Ctrl+Alt+F9.");
+            throw new FormatException(AppLocale.T("Нужно сочетание клавиш, например Ctrl+Alt+F9.", "Enter a key combination, e.g. Ctrl+Alt+F9."));
         }
     }
 
     void PrivacyAndSpendingPage(AppWindow? window)
     {
-        Page("Расходы и защита");
-        Index("Расходы и защита", "расходы лимиты баланс бюджет исключения приватность защита сайты окна");
+        var pageName = AppLocale.T("Расходы и защита", "Spending & Privacy");
+        Page(pageName);
+        Index(pageName, "расходы лимиты баланс бюджет исключения приватность защита сайты окна spending limits balance budget exclusions privacy sites windows");
         SpendingPage();
         PrivacyCard(window);
     }
 
     void PrivacyCard(AppWindow? window)
     {
-        Card("Исключения", () =>
+        Card(AppLocale.T("Исключения", "Exclusions"), () =>
         {
-            Hint("Окна и сайты, куда AERIS не заглядывает.");
-            var kind = new ComboBox { ItemsSource = new[] { "Приложение", "Окно", "Сайт", "Вкладка" }, SelectedIndex = 0, Width = 132 };
+            Hint(AppLocale.T("Окна и сайты, куда AERIS не заглядывает.", "Apps, windows, and sites that AERIS will not observe or touch."));
+            var kind = new ComboBox
+            {
+                ItemsSource = new[]
+                {
+                    AppLocale.T("Приложение", "App"),
+                    AppLocale.T("Окно", "Window"),
+                    AppLocale.T("Сайт", "Site"),
+                    AppLocale.T("Вкладка", "Tab")
+                },
+                SelectedIndex = 0,
+                Width = 132
+            };
             var name = new TextBox { Width = 186, Margin = new(6, 0, 0, 0), Text = window?.Surface.App ?? "" };
-            AutomationProperties.SetName(kind, "Вид исключения");
-            AutomationProperties.SetName(name, "Что исключить");
-            var add = new Button { Content = "Добавить", Margin = new(6, 0, 0, 0) };
+            AutomationProperties.SetName(kind, AppLocale.T("Вид исключения", "Exclusion type"));
+            AutomationProperties.SetName(name, AppLocale.T("Что исключить", "Exclusion target"));
+            var add = new Button { Content = AppLocale.T("Добавить", "Add"), Margin = new(6, 0, 0, 0) };
             Row("", kind, name, add);
             kind.SelectionChanged += (_, _) =>
             {
@@ -341,7 +374,7 @@ public partial class Preferences : Window
                 rules.Children.Clear();
                 if (edit.Exclusions.Count == 0)
                 {
-                    rules.Children.Add(new TextBlock { Text = "Список пуст", FontSize = 12.5, Foreground = (Brush)FindResource("Dim") });
+                    rules.Children.Add(new TextBlock { Text = AppLocale.T("Список пуст", "No exclusions"), FontSize = 12.5, Foreground = (Brush)FindResource("Dim") });
                     return;
                 }
                 foreach (var entry in edit.Exclusions)
@@ -371,7 +404,7 @@ public partial class Preferences : Window
                         Background = Brushes.Transparent,
                         FontSize = 14
                     };
-                    AutomationProperties.SetName(remove, $"Удалить {entry.Value}");
+                    AutomationProperties.SetName(remove, AppLocale.T($"Удалить {entry.Value}", $"Remove {entry.Value}"));
                     remove.Click += (_, _) => { edit.Exclusions.Remove(entry); Draw(); };
                     row.Children.Add(remove);
                     chip.Child = row;
@@ -383,7 +416,7 @@ public partial class Preferences : Window
             {
                 var type = (ExclusionType)kind.SelectedIndex;
                 string value = type == ExclusionType.Site ? Exclusion.Host(name.Text) : name.Text.Trim();
-                if (string.IsNullOrWhiteSpace(value)) { Error.Text = "Укажите приложение или сайт."; return; }
+                if (string.IsNullOrWhiteSpace(value)) { Error.Text = AppLocale.T("Укажите приложение или сайт.", "Enter an application or site."); return; }
                 var item = new Exclusion(type, value);
                 if (!edit.Exclusions.Contains(item)) edit.Exclusions.Add(item);
                 Draw();
@@ -395,21 +428,21 @@ public partial class Preferences : Window
 
     void KeyCard()
     {
-        Card("Горячие клавиши", () =>
+        Card(AppLocale.T("Горячие клавиши", "Hotkeys"), () =>
         {
-            Hint("Очистите поле, чтобы убрать сочетание.");
+            Hint(AppLocale.T("Очистите поле, чтобы убрать сочетание.", "Clear a field to unassign the shortcut."));
             var shown = new (LocalCommand Cmd, string Title)[]
             {
-                (LocalCommand.Stop, "Стоп"),
-                (LocalCommand.Pause, "Пауза"),
-                (LocalCommand.Resume, "Продолжить"),
-                (LocalCommand.Mute, "Выключить микрофон"),
-                (LocalCommand.Listen, "Включить микрофон")
+                (LocalCommand.Stop, AppLocale.T("Стоп", "Stop")),
+                (LocalCommand.Pause, AppLocale.T("Пауза", "Pause")),
+                (LocalCommand.Resume, AppLocale.T("Продолжить", "Resume")),
+                (LocalCommand.Mute, AppLocale.T("Выключить микрофон", "Mute microphone")),
+                (LocalCommand.Listen, AppLocale.T("Включить микрофон", "Unmute microphone"))
             };
             foreach (var (command, title) in shown)
             {
                 var key = new TextBox { Text = Shortcut(edit.Shortcuts.GetValueOrDefault(command)), Width = 156 };
-                AutomationProperties.SetName(key, $"Клавиши команды «{title}»");
+                AutomationProperties.SetName(key, AppLocale.T($"Клавиши команды «{title}»", $"Hotkey for \"{title}\""));
                 Row(title, key);
                 apply.Add(() =>
                 {

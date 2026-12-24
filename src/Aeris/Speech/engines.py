@@ -1,4 +1,4 @@
-"""Offline Russian recognition and speaker embeddings. No microphone or networking here."""
+"""Offline multilingual speech recognition and speaker embeddings. No microphone or networking here."""
 import hashlib
 from itertools import islice
 import os
@@ -71,10 +71,12 @@ class Encoder:
 
 
 class Recognizer:
-    def __init__(self, mode="auto"):
+    def __init__(self, mode="auto", language="ru"):
         from faster_whisper import WhisperModel
         from faster_whisper.feature_extractor import FeatureExtractor
         self.mode = mode
+        self.language = language
+        self.short_prompt = ""
         self.vocabulary = ""
         cache = Path(os.environ.get("HF_HUB_CACHE", Path.home() / ".cache/huggingface/hub"))
         for candidate in (("cuda", "cpu") if mode == "auto" else (mode,)):
@@ -113,11 +115,14 @@ class Recognizer:
             return "", []
         # Keep custom spelling hints out of short local controls.
         short = not partial and len(raw) < 1.68 * RATE
+        lang = self.language if self.language else None
         hint = f"{name}, {self.vocabulary}." if self.vocabulary else f"{name}."
+        default_short = f"Стоп. Отбой. Подожди. {name}." if lang == "ru" else f"Stop. Dismiss. Wait. {name}."
+        short_prompt = self.short_prompt or default_short
         segments, _ = self.model.transcribe(
-            raw, language="ru", beam_size=1, temperature=0, condition_on_previous_text=False,
+            raw, language=lang, beam_size=1, temperature=0, condition_on_previous_text=False,
             without_timestamps=partial or short, word_timestamps=not partial,
-            initial_prompt=f"Стоп. Отбой. Подожди. {name}." if short else hint,
+            initial_prompt=short_prompt if short else hint,
             hallucination_silence_threshold=None)
         # Short turns use a single untimed text segment for the entire VAD clip.
         # With word alignment the iterator would resume at the last word and

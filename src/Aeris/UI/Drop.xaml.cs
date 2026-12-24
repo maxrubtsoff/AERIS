@@ -27,6 +27,7 @@ public partial class Drop : Window
     internal Drop()
     {
         InitializeComponent();
+        ApplyLocalization();
         SourceInitialized += (_, _) => this.Overlay();
         Closed += (_, _) => { hideMicTimer.Stop(); Sphere.StopLoop(); };
         hideMicTimer.Tick += (_, _) =>
@@ -35,6 +36,18 @@ public partial class Drop : Window
             if (!hovering && micEnabled) MicToggle.Visibility = Visibility.Collapsed;
         };
         Set(Pose.Idle, false);
+    }
+
+    internal void ApplyLocalization()
+    {
+        Title = AppLocale.T("AERIS • Капля", "AERIS • Drop");
+        AutomationProperties.SetName(Sphere, AppLocale.T("Начать сеанс или показать уведомление", "Start session or show notification"));
+        Live.ToolTip = AppLocale.T("Видеопоток", "Video stream");
+        var stopLabel = AppLocale.T("Стоп", "Stop");
+        Stop.ToolTip = stopLabel;
+        AutomationProperties.SetName(Stop, stopLabel);
+        SetMicrophone(micEnabled);
+        UpdatePoseDescription(Current);
     }
 
     internal void SetMicrophone(bool enabled)
@@ -48,8 +61,11 @@ public partial class Drop : Window
         MicToggle.BorderBrush = enabled
             ? new SolidColorBrush(Color.FromArgb(110, 125, 211, 252))
             : new SolidColorBrush(Color.FromArgb(190, 253, 164, 175));
-        MicToggle.ToolTip = enabled ? "Выключить микрофон" : "Включить микрофон";
-        AutomationProperties.SetName(MicToggle, enabled ? "Выключить микрофон" : "Включить микрофон");
+        var label = enabled
+            ? AppLocale.T("Выключить микрофон", "Mute microphone")
+            : AppLocale.T("Включить микрофон", "Unmute microphone");
+        MicToggle.ToolTip = label;
+        AutomationProperties.SetName(MicToggle, label);
         MicToggle.Visibility = !enabled || hovering ? Visibility.Visible : Visibility.Collapsed;
     }
 
@@ -81,23 +97,28 @@ public partial class Drop : Window
         animated = animate;
         Current = pose;
 
+        UpdatePoseDescription(pose);
+        Sphere.SetTarget(pose, animate, transition);
+    }
+
+    void UpdatePoseDescription(Pose pose)
+    {
         string description = pose switch
         {
-            Pose.Starting => "Включаю микрофон",
-            Pose.Setup => "Настройте микрофон",
-            Pose.Failed => "Голосовое управление недоступно",
-            Pose.Off => "Микрофон выключен",
-            Pose.Idle => "Скажите имя помощника или нажмите",
-            Pose.Listen or Pose.Point => "Слушаю",
-            Pose.Hearing => "Слышу речь",
-            Pose.Decoding => "Распознаю фразу",
-            Pose.Work => "Выполняю",
-            Pose.Muted => "На паузе",
-            _ => "Жду продолжения"
+            Pose.Starting => AppLocale.T("Включаю микрофон", "Starting microphone"),
+            Pose.Setup => AppLocale.T("Настройте микрофон", "Configure microphone"),
+            Pose.Failed => AppLocale.T("Голосовое управление недоступно", "Voice control unavailable"),
+            Pose.Off => AppLocale.T("Микрофон выключен", "Microphone is off"),
+            Pose.Idle => AppLocale.T("Скажите имя помощника или нажмите", "Say the wake name or click"),
+            Pose.Listen or Pose.Point => AppLocale.T("Слушаю", "Listening"),
+            Pose.Hearing => AppLocale.T("Слышу речь", "Hearing speech"),
+            Pose.Decoding => AppLocale.T("Распознаю фразу", "Transcribing speech"),
+            Pose.Work => AppLocale.T("Выполняю", "Working"),
+            Pose.Muted => AppLocale.T("На паузе", "Paused"),
+            _ => AppLocale.T("Жду продолжения", "Waiting to resume")
         };
         Sphere.ToolTip = description;
         AutomationProperties.SetItemStatus(Sphere, description);
-        Sphere.SetTarget(pose, animate, transition);
     }
 
     void Pressed(object sender, MouseButtonEventArgs e)

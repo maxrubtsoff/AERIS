@@ -27,7 +27,7 @@
         <TextBlock x:Name="StatusLine" DockPanel.Dock="Bottom" Margin="14,8" FontSize="12"
             TextTrimming="CharacterEllipsis" Foreground="{StaticResource Dim}"/>
         <Grid x:Name="Pages">
-            <TextBlock Text="Адрес страницы или поисковый запрос" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{StaticResource Dim}" FontSize="21"/>
+            <TextBlock x:Name="EmptyHint" Text="Адрес страницы или поисковый запрос" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{StaticResource Dim}" FontSize="21"/>
         </Grid>
     </DockPanel>
 </Window>

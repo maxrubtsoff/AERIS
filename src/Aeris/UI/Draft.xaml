@@ -7,7 +7,7 @@
             <DockPanel>
                 <Button x:Name="SaveCopy" Content="Сохранить как…" DockPanel.Dock="Right" Background="{StaticResource Accent}" Foreground="#0E1F38"/>
                 <TextBlock Text="A E R I S" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource Accent}" VerticalAlignment="Center"/>
-                <TextBlock Text="Черновик" FontSize="16" FontWeight="SemiBold" Margin="20,0" VerticalAlignment="Center"/>
+                <TextBlock x:Name="DraftHeading" Text="Черновик" FontSize="16" FontWeight="SemiBold" Margin="20,0" VerticalAlignment="Center"/>
             </DockPanel>
         </Border>
         <TextBlock x:Name="Info" Text="Текст остаётся в этом окне до сохранения файла." FontSize="13"

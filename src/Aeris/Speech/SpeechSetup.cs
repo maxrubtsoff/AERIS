@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
+using Aeris.Core;
 
 namespace Aeris.Speech;
 
@@ -40,8 +41,10 @@ internal sealed record SpeechSetupState(
         }
         if (!HasSpeakerModel) mb += 26;
         if (!HasStopModel) mb += 220;
-        if (mb <= 0) return "Всё уже установлено";
-        return mb >= 1000 ? $"~{mb / 1000.0:0.0} ГБ" : $"~{mb} МБ";
+        if (mb <= 0) return AppLocale.T("Всё уже установлено", "Already installed");
+        return mb >= 1000
+            ? AppLocale.T($"~{mb / 1000.0:0.0} ГБ", $"~{mb / 1000.0:0.0} GB")
+            : AppLocale.T($"~{mb} МБ", $"~{mb} MB");
     }
 }
 
@@ -140,24 +143,26 @@ internal static class SpeechSetup
         http.DefaultRequestHeaders.UserAgent.ParseAdd("AERIS-Setup/1.0");
 
         // 1. Ensure uv package manager is available.
-        progress.Report(new(5, "Подготовка установщика…", "Проверяю uv"));
+        progress.Report(new(5, AppLocale.T("Подготовка установщика…", "Preparing installer…"), AppLocale.T("Проверяю uv", "Checking uv")));
         var uv = await EnsureUvAsync(http, toolsDir, progress, ct);
 
         // 2. Create isolated Python 3.12 virtual environment.
         if (!File.Exists(pythonExe))
         {
-            progress.Report(new(16, "Создаю изолированное окружение Python 3.12…", "Python в систему не устанавливается"));
+            progress.Report(new(16, AppLocale.T("Создаю изолированное окружение Python 3.12…", "Creating isolated Python 3.12 environment…"),
+                AppLocale.T("Python в систему не устанавливается", "Python is not installed system-wide")));
             await RunProcessAsync(uv, ["venv", "--python", "3.12", speechDir], toolsDir, null, line =>
-                progress.Report(new(22, "Создаю изолированное окружение Python 3.12…", TrimLine(line))), ct);
+                progress.Report(new(22, AppLocale.T("Создаю изолированное окружение Python 3.12…", "Creating isolated Python 3.12 environment…"), TrimLine(line))), ct);
         }
 
         if (!File.Exists(pythonExe))
-            throw new IOException("Не удалось создать окружение Python для речи.");
+            throw new IOException(AppLocale.T("Не удалось создать окружение Python для речи.", "Failed to create Python environment for speech."));
 
         // 3. Install speech Python dependencies (and NVIDIA CUDA runtime wheels if GPU mode).
         progress.Report(new(30, gpu
-            ? "Устанавливаю faster-whisper и ускорение NVIDIA CUDA…"
-            : "Устанавливаю faster-whisper и модули звука…", "Это займёт 1–3 минуты"));
+            ? AppLocale.T("Устанавливаю faster-whisper и ускорение NVIDIA CUDA…", "Installing faster-whisper and NVIDIA CUDA runtime…")
+            : AppLocale.T("Устанавливаю faster-whisper и модули звука…", "Installing faster-whisper and audio modules…"),
+            AppLocale.T("Это займёт 1–3 минуты", "This will take 1–3 minutes")));
 
         var pipArgs = new List<string>
         {
@@ -172,7 +177,7 @@ internal static class SpeechSetup
             pipArgs.Add("nvidia-cudnn-cu12");
         }
         await RunProcessAsync(uv, pipArgs, toolsDir, null, line =>
-            progress.Report(new(44, "Устанавливаю библиотеки распознавания речи…", TrimLine(line))), ct);
+            progress.Report(new(44, AppLocale.T("Устанавливаю библиотеки распознавания речи…", "Installing speech recognition libraries…"), TrimLine(line))), ct);
 
         // 4. Download offline Whisper model into Hugging Face hub cache.
         var repo = gpu ? WhisperTurboRepo : WhisperSmallRepo;
@@ -181,7 +186,8 @@ internal static class SpeechSetup
         if (!HasWhisperSnapshot(hfCache, cacheDirName))
         {
             var label = gpu ? "Whisper Large-v3 Turbo (GPU)" : "Whisper Small (CPU)";
-            progress.Report(new(56, $"Скачиваю модель {label}…", "Офлайн-веса сохраняются локально"));
+            progress.Report(new(56, AppLocale.T($"Скачиваю модель {label}…", $"Downloading {label} model…"),
+                AppLocale.T("Офлайн-веса сохраняются локально", "Offline weights are stored locally")));
             var script =
                 "import os, sys\n" +
                 "os.environ['HF_HUB_OFFLINE'] = '0'\n" +
@@ -194,11 +200,11 @@ internal static class SpeechSetup
                 ["HF_HUB_DISABLE_TELEMETRY"] = "1"
             };
             await RunProcessAsync(pythonExe, ["-I", "-B", "-u", "-c", script, repo], toolsDir, env, line =>
-                progress.Report(new(72, $"Скачиваю модель {label}…", TrimLine(line))), ct);
+                progress.Report(new(72, AppLocale.T($"Скачиваю модель {label}…", $"Downloading {label} model…"), TrimLine(line))), ct);
         }
 
         if (!HasWhisperSnapshot(hfCache, cacheDirName))
-            throw new IOException($"Модель Whisper ({repo}) не найдена после загрузки.");
+            throw new IOException(AppLocale.T($"Модель Whisper ({repo}) не найдена после загрузки.", $"Whisper model ({repo}) not found after download."));
 
         // 5. Download speaker embedding model (wespeaker) and fast stop model (gigaam-v4) with SHA-256 verification.
         var speakerDir = Path.Combine(toolsDir, "speaker");
@@ -208,7 +214,7 @@ internal static class SpeechSetup
             SpeakerModelUrl,
             Path.Combine(speakerDir, "wespeaker_en_voxceleb_resnet34_LM.onnx"),
             SpeakerModelSha256,
-            "Скачиваю модуль голоса…",
+            AppLocale.T("Скачиваю модуль голоса…", "Downloading voice profile module…"),
             84, 89, progress, ct);
 
         var stopDir = Path.Combine(toolsDir, "gigaam-v4");
@@ -218,7 +224,7 @@ internal static class SpeechSetup
             $"{GigaAmBaseUrl}/tokens.txt",
             Path.Combine(stopDir, "tokens.txt"),
             GigaAmTokensSha256,
-            "Скачиваю словарь быстрой команды «Стоп»…",
+            AppLocale.T("Скачиваю словарь быстрой команды «Стоп»…", "Downloading fast Stop command vocabulary…"),
             89, 90, progress, ct);
 
         await DownloadVerifiedAsync(
@@ -226,17 +232,18 @@ internal static class SpeechSetup
             $"{GigaAmBaseUrl}/model.int8.onnx",
             Path.Combine(stopDir, "model.int8.onnx"),
             GigaAmModelSha256,
-            "Скачиваю модель быстрой команды «Стоп»…",
+            AppLocale.T("Скачиваю модель быстрой команды «Стоп»…", "Downloading fast Stop command model…"),
             90, 96, progress, ct);
 
         // 6. Final smoke verification of imports.
-        progress.Report(new(97, "Проверяю установленный движок…", "Импорт faster-whisper, sounddevice, sherpa-onnx"));
+        progress.Report(new(97, AppLocale.T("Проверяю установленный движок…", "Verifying installed engine…"),
+            AppLocale.T("Импорт faster-whisper, sounddevice, sherpa-onnx", "Importing faster-whisper, sounddevice, sherpa-onnx")));
         await RunProcessAsync(
             pythonExe,
             ["-I", "-B", "-c", "import faster_whisper, sounddevice, scipy, sherpa_onnx; print('OK')"],
             toolsDir, null, null, ct);
 
-        progress.Report(new(100, "Готово! Голосовой движок Whisper установлен.", ""));
+        progress.Report(new(100, AppLocale.T("Готово! Голосовой движок Whisper установлен.", "Done! Whisper speech engine is installed."), ""));
     }
 
     static async Task<string> EnsureUvAsync(
@@ -270,11 +277,11 @@ internal static class SpeechSetup
         var zipPath = Path.Combine(uvDir, $"uv-{Guid.NewGuid():N}.zip");
         try
         {
-            await DownloadFileAsync(http, UvZipUrl, zipPath, "Скачиваю установщик пакетов uv…", 6, 14, progress, ct);
+            await DownloadFileAsync(http, UvZipUrl, zipPath, AppLocale.T("Скачиваю установщик пакетов uv…", "Downloading uv package manager…"), 6, 14, progress, ct);
             using var archive = ZipFile.OpenRead(zipPath);
             var entry = archive.Entries.FirstOrDefault(e =>
                 e.Name.Equals("uv.exe", StringComparison.OrdinalIgnoreCase))
-                ?? throw new InvalidDataException("В архиве uv не найден uv.exe.");
+                ?? throw new InvalidDataException(AppLocale.T("В архиве uv не найден uv.exe.", "uv.exe not found in uv archive."));
             var part = $"{localUv}.{Guid.NewGuid():N}.partial";
             try
             {
@@ -312,7 +319,9 @@ internal static class SpeechSetup
         {
             await DownloadFileAsync(http, url, part, stage, startPct, endPct, progress, ct);
             if (!await CheckSha256Async(part, expectedSha256, ct))
-                throw new InvalidDataException($"Не совпала контрольная сумма файла {Path.GetFileName(destination)}.");
+                throw new InvalidDataException(AppLocale.T(
+                    $"Не совпала контрольная сумма файла {Path.GetFileName(destination)}.",
+                    $"Checksum mismatch for {Path.GetFileName(destination)}."));
             File.Move(part, destination, overwrite: true);
         }
         finally
@@ -352,9 +361,10 @@ internal static class SpeechSetup
                 var pct = total > 0
                     ? startPct + (endPct - startPct) * Math.Clamp((double)readTotal / total.Value, 0, 1)
                     : startPct;
+                var mbUnit = AppLocale.T("МБ", "MB");
                 var detail = total > 0
-                    ? $"{readTotal / 1048576.0:0.0} / {total.Value / 1048576.0:0.0} МБ"
-                    : $"{readTotal / 1048576.0:0.0} МБ";
+                    ? $"{readTotal / 1048576.0:0.0} / {total.Value / 1048576.0:0.0} {mbUnit}"
+                    : $"{readTotal / 1048576.0:0.0} {mbUnit}";
                 progress.Report(new(pct, stage, detail));
             }
         }
@@ -392,7 +402,9 @@ internal static class SpeechSetup
             foreach (var (k, v) in envOverrides) psi.Environment[k] = v;
         }
 
-        using var process = Process.Start(psi) ?? throw new IOException($"Не удалось запустить {Path.GetFileName(fileName)}.");
+        using var process = Process.Start(psi) ?? throw new IOException(AppLocale.T(
+            $"Не удалось запустить {Path.GetFileName(fileName)}.",
+            $"Failed to start {Path.GetFileName(fileName)}."));
         var tail = new Queue<string>(8);
         void Record(string? line)
         {
@@ -426,8 +438,10 @@ internal static class SpeechSetup
         if (process.ExitCode != 0)
         {
             string summary;
-            lock (tail) { summary = tail.LastOrDefault() ?? $"код {process.ExitCode}"; }
-            throw new IOException($"Ошибка этапа ({Path.GetFileName(fileName)}): {TrimLine(summary)}");
+            lock (tail) { summary = tail.LastOrDefault() ?? AppLocale.T($"код {process.ExitCode}", $"exit code {process.ExitCode}"); }
+            throw new IOException(AppLocale.T(
+                $"Ошибка этапа ({Path.GetFileName(fileName)}): {TrimLine(summary)}",
+                $"Step failed ({Path.GetFileName(fileName)}): {TrimLine(summary)}"));
         }
     }
 

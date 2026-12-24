@@ -1,4 +1,5 @@
 using System.Windows;
+using Aeris.Core;
 using Aeris.Windows;
 
 namespace Aeris.UI;
@@ -15,7 +16,8 @@ internal partial class FileProgress : Window
         Title = $"AERIS • {name}";
         Operation.Text = name;
         Destination.Text = file;
-        Phase.Text = "Сверяю файлы…";
+        Phase.Text = AppLocale.T("Сверяю файлы…", "Checking files…");
+        CancelWork.Content = AppLocale.T("Стоп", "Stop");
         SourceInitialized += (_, _) => Native.SetWindowDisplayAffinity(this.Hwnd(), 0x11);
         CancelWork.Click += (_, _) => cancel();
         Closing += (_, args) =>

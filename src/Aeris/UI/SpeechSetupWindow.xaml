@@ -20,8 +20,8 @@
                     </Ellipse.Fill>
                 </Ellipse>
                 <StackPanel>
-                    <TextBlock Text="Установка локального распознавания речи" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource Ink}"/>
-                    <TextBlock Text="Whisper · работает офлайн на вашем ПК" FontSize="12.5" Foreground="{StaticResource Dim}" Margin="0,2,0,0"/>
+                    <TextBlock x:Name="TitleText" Text="Установка локального распознавания речи" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource Ink}"/>
+                    <TextBlock x:Name="SubtitleText" Text="Whisper · работает офлайн на вашем ПК" FontSize="12.5" Foreground="{StaticResource Dim}" Margin="0,2,0,0"/>
                 </StackPanel>
             </StackPanel>
 
@@ -29,7 +29,7 @@
             <Border Background="{StaticResource Card}" BorderBrush="{StaticResource CardBorder}" BorderThickness="1"
                     CornerRadius="12" Padding="16,14" Margin="0,0,0,14">
                 <StackPanel>
-                    <TextBlock TextWrapping="Wrap" Foreground="{StaticResource Ink}" LineHeight="20">
+                    <TextBlock x:Name="DescriptionText" TextWrapping="Wrap" Foreground="{StaticResource Ink}" LineHeight="20">
                         Для голосового управления и мгновенной команды «Стоп» AERIS использует локальный движок Whisper. Запись с микрофона обрабатывается прямо на вашем компьютере.
                     </TextBlock>
                     <TextBlock x:Name="ComponentsText" TextWrapping="Wrap" Foreground="{StaticResource Dim}" FontSize="12.5"
@@ -39,7 +39,7 @@
                     <Border Background="#0E1729" BorderBrush="#1F324F" BorderThickness="1" CornerRadius="8"
                             Padding="10,7" Margin="0,12,0,0">
                         <DockPanel>
-                            <TextBlock Text="Примерный объём загрузки" FontSize="12.5" Foreground="{StaticResource Dim}" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="SizeLabel" Text="Примерный объём загрузки" FontSize="12.5" Foreground="{StaticResource Dim}" VerticalAlignment="Center"/>
                             <TextBlock x:Name="SizeText" DockPanel.Dock="Right" FontSize="12.5" FontWeight="SemiBold"
                                        Foreground="{StaticResource Accent}" HorizontalAlignment="Right"/>
                         </DockPanel>

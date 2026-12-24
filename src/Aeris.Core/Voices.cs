@@ -1,9 +1,17 @@
 namespace Aeris.Core;
 
 public sealed record VoiceSettings(bool Microphone = true, string Recognizer = "auto",
-    bool Retain = false, string Vocabulary = "")
+    bool Retain = false, string Vocabulary = "", string Language = AppLocale.Auto)
 {
     public const int VocabularyLimit = 240;
+
+    public void ValidateLanguage()
+    {
+        if (!AppLocale.IsValidSpeechSetting(Language))
+            throw new FormatException(AppLocale.T(
+                "Выберите доступный язык распознавания речи.",
+                "Select a valid speech recognition language."));
+    }
 
     public void ValidateVocabulary()
     {
@@ -12,7 +20,9 @@ public sealed record VoiceSettings(bool Microphone = true, string Recognizer = "
             Vocabulary.Split(',', StringSplitOptions.TrimEntries).Any(w =>
                 w.Length is 0 or > 48 || !char.IsLetterOrDigit(w[0]) ||
                 w.Any(c => !char.IsLetterOrDigit(c) && c is not ('-' or '.' or '_'))))
-            throw new FormatException("Введите отдельные слова через запятую. Не добавляйте фразы и секретные данные.");
+            throw new FormatException(AppLocale.T(
+                "Введите отдельные слова через запятую. Не добавляйте фразы и секретные данные.",
+                "Enter single words separated by commas. Do not include phrases or secrets."));
     }
 }
 
@@ -29,34 +39,44 @@ public static class Speakers
     public const float Minimum = .52f;
     public const float ConsentMinimum = .56f;
     const float EndMinimum = .50f;
-    public static string[] EnrollmentPhrases(string name, IReadOnlyDictionary<LocalCommand, string> commands, ConsentOptions consent) =>
-        [$"{name}, подожди немного.", "Покажи вторую строку таблицы.", "Открой список документов.",
-            commands[LocalCommand.Stop] + ".", commands[LocalCommand.End] + ".",
-            commands[LocalCommand.Listen] + ".", consent.Standard + ".",
-            commands[LocalCommand.Pause] + ".", commands[LocalCommand.Silence] + "."];
+    public static string[] EnrollmentPhrases(string name, IReadOnlyDictionary<LocalCommand, string> commands, ConsentOptions consent, string? language = null)
+    {
+        var lang = AppLocale.ResolveUi(language ?? AppLocale.Current);
+        return lang == AppLocale.English
+            ? [$"{name}, wait a moment.", "Show the second row of the table.", "Open the list of documents.",
+                commands[LocalCommand.Stop] + ".", commands[LocalCommand.End] + ".",
+                commands[LocalCommand.Listen] + ".", consent.Standard + ".",
+                commands[LocalCommand.Pause] + ".", commands[LocalCommand.Silence] + "."]
+            : [$"{name}, подожди немного.", "Покажи вторую строку таблицы.", "Открой список документов.",
+                commands[LocalCommand.Stop] + ".", commands[LocalCommand.End] + ".",
+                commands[LocalCommand.Listen] + ".", consent.Standard + ".",
+                commands[LocalCommand.Pause] + ".", commands[LocalCommand.Silence] + "."];
+    }
 
     public static float[] Unit(float[] source)
     {
         if (source.Length != Dimension || source.Any(v => !float.IsFinite(v)))
-            throw new ArgumentException("Повреждён вектор голоса.");
+            throw new ArgumentException(AppLocale.T("Повреждён вектор голоса.", "Voice vector is corrupted."));
         double length = Math.Sqrt(source.Sum(x => (double)x * x));
-        if (length < 1e-8) throw new ArgumentException("Образец слишком тихий.");
+        if (length < 1e-8) throw new ArgumentException(AppLocale.T("Образец слишком тихий.", "Sample is too quiet."));
         return source.Select(x => (float)(x / length)).ToArray();
     }
 
     public static float[] Profile(IEnumerable<float[]> recordings)
     {
         var normalized = recordings.Select(Unit).ToArray();
-        if (normalized.Length < 3) throw new ArgumentException("Нужны три фразы.");
+        if (normalized.Length < 3) throw new ArgumentException(AppLocale.T("Нужны три фразы.", "Three phrases are required."));
         var center = Unit(Enumerable.Range(0, Dimension).Select(i => normalized.Average(x => x[i])).ToArray());
         if (normalized.Any(v => Cosine(v, center) < .68))
-            throw new ArgumentException("Образцы слишком различаются. Запишите фразы ещё раз в тихом месте.");
+            throw new ArgumentException(AppLocale.T(
+                "Образцы слишком различаются. Запишите фразы ещё раз в тихом месте.",
+                "Samples differ too much. Record the phrases again in a quiet place."));
         return center;
     }
 
     public static float Cosine(float[] a, float[] b)
     {
-        if (a.Length != Dimension || b.Length != Dimension) throw new ArgumentException("Неверная размерность.");
+        if (a.Length != Dimension || b.Length != Dimension) throw new ArgumentException(AppLocale.T("Неверная размерность.", "Invalid vector dimension."));
         float product = 0;
         for (int i = 0; i < Dimension; i++) product += a[i] * b[i];
         return product;

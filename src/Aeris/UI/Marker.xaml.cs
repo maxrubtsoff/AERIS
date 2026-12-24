@@ -11,8 +11,11 @@ public partial class Marker : Window
     internal Marker()
     {
         InitializeComponent();
+        ApplyLocalization();
         SourceInitialized += (_, _) => this.Overlay(true);
     }
+
+    internal void ApplyLocalization() => Title = AppLocale.T("AERIS • Подсказка", "AERIS • Hint");
 
     // Let the marker participate in the next frame before reading the live
     // control tree. A suspended compositor must not stall the UI thread.

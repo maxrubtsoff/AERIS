@@ -18,6 +18,7 @@ internal sealed partial class Desktop
         }
         var previous = Options;
         loaded.Position = previous.Position;
+        AppLocale.Apply(loaded.Language);
         if (!previous.Exclusions.SequenceEqual(loaded.Exclusions))
             ChangeRules(() => Options = loaded);
         else
@@ -27,12 +28,13 @@ internal sealed partial class Desktop
         Disconnect();
         if (book.IsValueCreated) Book.Limits = Options.Limits;
         if (Options.Cloud.Inworld != previous.Cloud.Inworld || Options.Cloud.Speech != previous.Cloud.Speech ||
-            Options.Voice != previous.Voice || Options.Name != previous.Name ||
+            Options.Voice != previous.Voice || Options.Language != previous.Language || Options.Name != previous.Name ||
             Options.Commands[LocalCommand.Stop] != previous.Commands[LocalCommand.Stop])
         {
             discardThrough = Environment.TickCount64;
             Listen();
         }
+        RefreshLocalizedUi();
         ShowState();
         return true;
     }
@@ -65,7 +67,7 @@ internal sealed partial class Desktop
             Options = options;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException)
-        { Message("Не удалось сохранить режим. Текущая модель прежняя."); }
+        { Message(AppLocale.T("Не удалось сохранить режим. Текущая модель прежняя.", "Could not save mode. Keeping the current model.")); }
     }
 
     internal void Configure(Options next)
@@ -75,7 +77,8 @@ internal sealed partial class Desktop
         var previous = Options;
         try
         {
-            if (interrupts.SetKeys(next.Shortcuts).Length > 0) throw new FormatException("Сочетание занято. Выберите другое.");
+            if (interrupts.SetKeys(next.Shortcuts).Length > 0)
+                throw new FormatException(AppLocale.T("Сочетание занято. Выберите другое.", "That shortcut is already in use. Choose another one."));
             next.Position = Options.Position;
             file.Save(next);
         }
@@ -86,6 +89,7 @@ internal sealed partial class Desktop
         }
         StopTranscription();
         HotkeyReady = true;
+        AppLocale.Apply(next.Language);
         if (!previous.Exclusions.SequenceEqual(next.Exclusions))
             ChangeRules(() => Options = next);
         else
@@ -109,12 +113,13 @@ internal sealed partial class Desktop
         if (!Options.Cloud.Video || Options.Cloud.Stream != previous.Cloud.Stream) videoNote = null;
         StartVideo();
         if (restartSpeech || Options.Cloud.Inworld != previous.Cloud.Inworld || Options.Cloud.Speech != previous.Cloud.Speech || Options.Cloud.Enabled != previous.Cloud.Enabled ||
-            Options.Voice != previous.Voice || Options.Name != previous.Name ||
+            Options.Voice != previous.Voice || Options.Language != previous.Language || Options.Name != previous.Name ||
             Options.Commands[LocalCommand.Stop] != previous.Commands[LocalCommand.Stop])
         {
             discardThrough = Environment.TickCount64;
             Listen();
         }
+        RefreshLocalizedUi();
         ShowState();
     }
 }

@@ -34,7 +34,7 @@
                         Padding="11,10" Margin="2,12,2,0">
                     <StackPanel>
                         <DockPanel>
-                            <TextBlock Text="Сегодня" FontSize="12" Foreground="{StaticResource Dim}"/>
+                            <TextBlock x:Name="TodayLabel" Text="Сегодня" FontSize="12" Foreground="{StaticResource Dim}"/>
                             <TextBlock x:Name="TodaySpend" DockPanel.Dock="Right" Text="—" FontSize="12"
                                        Foreground="{StaticResource Accent}" FontWeight="SemiBold" HorizontalAlignment="Right"/>
                         </DockPanel>
@@ -42,7 +42,7 @@
                             <Border x:Name="SpendBar" HorizontalAlignment="Left" Width="0" CornerRadius="2" Background="{StaticResource Accent}"/>
                         </Border>
                         <DockPanel>
-                            <TextBlock Text="Стоп" FontSize="12" Foreground="{StaticResource Dim}" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="StopLabel" Text="Стоп" FontSize="12" Foreground="{StaticResource Dim}" VerticalAlignment="Center"/>
                             <Border DockPanel.Dock="Right" HorizontalAlignment="Right" CornerRadius="6" Background="#1D2E49" Padding="7,2">
                                 <TextBlock x:Name="Footer" FontSize="11.5" Foreground="{StaticResource Ink}"/>
                             </Border>

@@ -41,7 +41,9 @@ internal sealed partial class Desktop
         {
             await Control.WaitAsync(job, independent: true);
             if (Screen == original && !moving) return;
-            const string back = "Сохранил поручение. Для продолжения верните «Каплю» на исходный монитор.";
+            string back = AppLocale.T(
+                "Сохранил поручение. Для продолжения верните «Каплю» на исходный монитор.",
+                "Task saved. Move the Drop back to the original monitor to continue.");
             if (!moving && (!Panel.IsVisible || LastMessage != back)) Message(back);
             await Task.Delay(100, job.Cancellation);
         }
@@ -54,7 +56,7 @@ internal sealed partial class Desktop
         if (review.Items.Any(item => item.Surface != new Surface("AERIS", "cost")))
         {
             if (spokenRequest is not { } current || current.Owner != job || Control.Current != job ||
-                review.Exceptions.Count != 0) throw new RequestBlocked("Цель поручения изменилась или неоднозначна.");
+                review.Exceptions.Count != 0) throw new RequestBlocked(AppLocale.T("Цель поручения изменилась или неоднозначна.", "The task goal changed or is ambiguous."));
             foreach (var item in review.Items)
                 if (RequestPolicy.Blocked(current.Text, item, current.Direct) is { } reason) throw new RequestBlocked(reason);
             // R14 permits direct, bound operations and routine work. Replacing
@@ -74,8 +76,8 @@ internal sealed partial class Desktop
         ClearMark();
         if (mark != null) Illustrate(mark.Value, "", false);
         Panel.Choices.Children.Clear();
-        Choice("Подтвердить", () => Respond(token, true));
-        Choice("Отказаться", () => Respond(token, false));
+        Choice(AppLocale.T("Подтвердить", "Approve"), () => Respond(token, true));
+        Choice(AppLocale.T("Отказаться", "Decline"), () => Respond(token, false));
         ShowState(UI.Pose.Held);
         question = $"{description}\n{summary}";
         Message(question);
@@ -114,10 +116,10 @@ internal sealed partial class Desktop
         var lines = new List<string> { first.Surface.App + (prefix.Length == 0 ? "" : " · " + prefix[..^3]) };
         if (review.Exceptions.Count > 0)
         {
-            lines.Add("Пропускаю");
-            lines.AddRange(review.Exceptions.Select(e => $"{e.Target} — {e.Exception ?? "противоречие"}"));
+            lines.Add(AppLocale.T("Пропускаю", "Skipping"));
+            lines.AddRange(review.Exceptions.Select(e => $"{e.Target} — {e.Exception ?? AppLocale.T("противоречие", "conflict")}"));
         }
-        lines.Add("На согласование");
+        lines.Add(AppLocale.T("На согласование", "Needs approval"));
         lines.AddRange(review.Items.Select(item => $"{item.Target[prefix.Length..]} · {item.Payload}"));
         return string.Join("\n", lines);
     }
@@ -168,13 +170,19 @@ internal sealed partial class Desktop
     void ShowReview()
     {
         if (Pending is not { } review) return;
-        string title = review.Risk == Risk.High ? "Высокий риск" : "Требуется согласие";
-        if (review.Items.Count > 1 || review.Exceptions.Count > 0) title += $"  ·  К выполнению {review.Items.Count}";
-        if (review.Exceptions.Count > 0) title += $"  ·  Пропуск {review.Exceptions.Count}";
+        string title = review.Risk == Risk.High
+            ? AppLocale.T("Высокий риск", "High risk")
+            : AppLocale.T("Требуется согласие", "Approval required");
+        if (review.Items.Count > 1 || review.Exceptions.Count > 0)
+            title += AppLocale.T($"  ·  К выполнению {review.Items.Count}", $"  ·  Actions {review.Items.Count}");
+        if (review.Exceptions.Count > 0)
+            title += AppLocale.T($"  ·  Пропуск {review.Exceptions.Count}", $"  ·  Skipped {review.Exceptions.Count}");
         Panel.ReviewHeading.Text = title;
         Panel.Choices.IsEnabled = !Control.Paused;
-        Panel.ConsentHint.Text = Control.Paused ? "Для ответа сначала продолжите поручение." :
-            Muted || !Options.Voice.Microphone || Voices.Available.Count == 0 ? "Подтвердите кнопкой или откажитесь." :
+        Panel.ConsentHint.Text = Control.Paused
+            ? AppLocale.T("Для ответа сначала продолжите поручение.", "Resume the task before answering.") :
+            Muted || !Options.Voice.Microphone || Voices.Available.Count == 0
+            ? AppLocale.T("Подтвердите кнопкой или откажитесь.", "Click Approve or Decline.") :
             Options.Consent.VoiceHint(review.Risk, Options.Name, Options.Commands);
         Panel.ConsentHint.Visibility = Panel.ReviewHeading.Visibility = System.Windows.Visibility.Visible;
     }

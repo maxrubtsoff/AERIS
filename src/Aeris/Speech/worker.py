@@ -302,6 +302,9 @@ class Worker:
             speaker = self.speaker or Encoder()
             asr = self.asr if self.asr and self.asr.mode == cmd["mode"] else Recognizer(cmd["mode"])
             asr.vocabulary = cmd.get("vocabulary", "")
+            if "language" in cmd:
+                asr.language = cmd.get("language") or None
+            asr.short_prompt = cmd.get("shortPrompt", "")
             with self.capture_lock:
                 if self.configuration is not cmd or not self.running:
                     return
@@ -345,7 +348,9 @@ class Worker:
             send("listening", id=cmd.get("id"), device="enroll")
             return
         self.name = cmd["name"]
-        fast_stop = cmd["mode"] == "auto" and cmd.get("stop")
+        stop_phrase = cmd.get("stop") or ""
+        # GigaAM-v4 fast stop model is Cyrillic-only; skip it for non-Cyrillic stop phrases.
+        fast_stop = cmd["mode"] == "auto" and bool(stop_phrase) and bool(re.search(r"[а-яё]", stop_phrase.lower()))
         if fast_stop:
             self.io.preview = self.preview
         self.io.listen(True, early=True)

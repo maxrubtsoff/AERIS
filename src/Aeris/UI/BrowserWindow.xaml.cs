@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -59,6 +60,17 @@ public partial class BrowserWindow : Window
     {
         InitializeComponent();
         this.desktop = desktop;
+        Title = AppLocale.T("AERIS • Браузер", "AERIS • Browser");
+        RemoveTab.Content = AppLocale.T("Закрыть", "Close");
+        RemoveTab.ToolTip = AppLocale.T("Закрыть вкладку", "Close tab");
+        Detach.Content = AppLocale.T("В окно", "Pop out");
+        Detach.ToolTip = AppLocale.T("Перенести вкладку в новое окно", "Move tab to a new window");
+        AddTab.ToolTip = AppLocale.T("Новая вкладка", "New tab");
+        Back.ToolTip = AppLocale.T("Назад", "Back");
+        Forward.ToolTip = AppLocale.T("Вперёд", "Forward");
+        Go.Content = AppLocale.T("Перейти", "Go");
+        AutomationProperties.SetName(Address, AppLocale.T("Адрес или поиск", "Address or search"));
+        EmptyHint.Text = AppLocale.T("Адрес страницы или поисковый запрос", "Enter a URL or search query");
         SourceInitialized += (_, _) => Handle = this.Hwnd();
         Closed += (_, _) =>
         {
@@ -92,7 +104,7 @@ public partial class BrowserWindow : Window
     async void NewTab()
     {
         try { await AddAsync(); Address.Focus(); }
-        catch { StatusLine.Text = "Не удалось создать вкладку. Проверьте WebView2."; }
+        catch { StatusLine.Text = AppLocale.T("Не удалось создать вкладку. Проверьте WebView2.", "Failed to create tab. Check WebView2."); }
     }
 
     void HideIdentity()
@@ -106,7 +118,7 @@ public partial class BrowserWindow : Window
         Headers.Children.Clear();
         foreach (var page in tabs)
         {
-            var button = new Button { Content = $"Вкладка {tabs.IndexOf(page) + 1}", Margin = new(0, 0, 5, 0) };
+            var button = new Button { Content = AppLocale.T($"Вкладка {tabs.IndexOf(page) + 1}", $"Tab {tabs.IndexOf(page) + 1}"), Margin = new(0, 0, 5, 0) };
             if (page == Current)
             {
                 button.Background = (Brush)FindResource("Accent");
@@ -135,8 +147,8 @@ public partial class BrowserWindow : Window
         if (closed || Current != page) return;
         HideIdentity();
         Address.Text = page.Web.Source?.GetLeftPart(UriPartial.Path) ?? "";
-        Title = "AERIS • Браузер";
-        StatusLine.Text = "Подготовка страницы…";
+        Title = AppLocale.T("AERIS • Браузер", "AERIS • Browser");
+        StatusLine.Text = AppLocale.T("Подготовка страницы…", "Loading page…");
         if (page.Busy || !page.Initialized) return;
         var id = transition;
         _ = Reveal(page, id);
@@ -149,16 +161,18 @@ public partial class BrowserWindow : Window
         if (closed || transition != id || Current != page || page.Busy) return;
         if (page.Web.CoreWebView2 == null || !page.Success)
         {
-            StatusLine.Text = "Не удалось загрузить страницу.";
+            StatusLine.Text = AppLocale.T("Не удалось загрузить страницу.", "Failed to load page.");
             return;
         }
         // Only the active tab contributes metadata. Hide all transitions above, before rendering.
         desktop.Workspace.Tabs.Show(Handle, page.Id, page.Host, page.Frames.ToArray(), page.Web.Handle);
         var window = desktop.Workspace.Tabs.Get(Handle);
         bool visible = window != null && desktop.Workspace.Visible(window);
-        StatusLine.Text = visible ? "Приватная вкладка  ·  WebView2" : "Вкладка недоступна помощнику";
+        StatusLine.Text = visible
+            ? AppLocale.T("Приватная вкладка  ·  WebView2", "Private tab  ·  WebView2")
+            : AppLocale.T("Вкладка недоступна помощнику", "Tab hidden from assistant");
         var caption = visible ? Privacy.Clean(page.Web.CoreWebView2.DocumentTitle) : "";
-        Title = visible && caption.Length > 0 ? caption[..Math.Min(caption.Length, 110)] + " • AERIS" : "AERIS • Браузер";
+        Title = visible && caption.Length > 0 ? caption[..Math.Min(caption.Length, 110)] + " • AERIS" : AppLocale.T("AERIS • Браузер", "AERIS • Browser");
     }
 
     internal async Task<Page> AddAsync(Uri? uri = null)
@@ -270,7 +284,7 @@ public partial class BrowserWindow : Window
     async void OpenInTab(Uri uri)
     {
         try { await AddAsync(uri); }
-        catch { StatusLine.Text = "Не удалось открыть ссылку."; }
+        catch { StatusLine.Text = AppLocale.T("Не удалось открыть ссылку.", "Failed to open link."); }
     }
 
     void Visit()
@@ -284,10 +298,11 @@ public partial class BrowserWindow : Window
         {
             var service = desktop.Options.Search.General;
             if (WebSearch.Address(service, value) is { } result) Navigate(page, result);
-            else StatusLine.Text = service.Length == 0 ? "Задайте поисковый адрес в дополнительных настройках или попросите AERIS найти в сети." :
-                "Проверьте длину и содержание запроса. Защищённые сведения не отправляются.";
+            else StatusLine.Text = service.Length == 0
+                ? AppLocale.T("Задайте поисковый адрес в дополнительных настройках или попросите AERIS найти в сети.", "Configure a search URL in settings or ask AERIS to search the web.")
+                : AppLocale.T("Проверьте длину и содержание запроса. Защищённые сведения не отправляются.", "Check query length and content. Protected data is not sent.");
         }
-        else StatusLine.Text = "Доступны только HTTP и HTTPS.";
+        else StatusLine.Text = AppLocale.T("Доступны только HTTP и HTTPS.", "Only HTTP and HTTPS URLs are allowed.");
     }
 
     void Remove()

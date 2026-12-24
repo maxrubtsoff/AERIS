@@ -54,7 +54,7 @@ internal sealed partial class Desktop
     long discardThrough = -1;
     internal event Action<SpeechEvent>? VoiceEvent;
     internal event Action<double>? MicrophoneLevel;
-    internal string SpeechStatus { get; private set; } = "Микрофон готов.";
+    internal string SpeechStatus { get; private set; } = AppLocale.T("Микрофон готов.", "Microphone ready.");
 
     internal void Listen()
     {
@@ -68,7 +68,9 @@ internal sealed partial class Desktop
         if (listen && !isolated && !SpeechSetup.Inspect(Options.Voice.Recognizer).Ready)
         {
             microphoneState = Pose.Setup;
-            SpeechStatus = "Голосовой движок Whisper не установлен. Откройте Настройки → Основное.";
+            SpeechStatus = AppLocale.T(
+                "Голосовой движок Whisper не установлен. Откройте Настройки → Основное.",
+                "Local Whisper engine is not installed. Open Settings → General.");
             Speech.Command("off");
             ShowState();
             Panel.Mic.Text = SpeechStatus;
@@ -76,10 +78,11 @@ internal sealed partial class Desktop
             return;
         }
         microphoneState = listen ? Pose.Starting : Options.Voice.Microphone ? Pose.Setup : Pose.Off;
-        SpeechStatus = !Options.Voice.Microphone ? "Микрофон выключен." :
-            !listen ? $"Чтобы вызвать меня по имени «{Options.Name}», добавьте голос." :
-            "Включаю микрофон…";
-        Speech.Listen(Options.Voice, Options.Name, listen, Options.Commands[LocalCommand.Stop], stream: StreamSpeech);
+        SpeechStatus = !Options.Voice.Microphone ? AppLocale.T("Микрофон выключен.", "Microphone is off.") :
+            !listen ? AppLocale.T($"Чтобы вызвать меня по имени «{Options.Name}», добавьте голос.", $"Add your voice to wake me by saying \"{Options.Name}\".") :
+            AppLocale.T("Включаю микрофон…", "Starting microphone…");
+        Speech.Listen(Options.Voice, Options.Name, listen, Options.Commands[LocalCommand.Stop],
+            stream: StreamSpeech, language: Options.ResolvedSpeechLanguage, shortPrompt: Options.ShortSpeechPrompt());
         ShowState();
         Panel.Mic.Text = SpeechStatus;
         PreferencesWindow?.ShowSpeechStatus(SpeechStatus);
@@ -131,7 +134,9 @@ internal sealed partial class Desktop
         }
         if (saved && owner == Panel && Active)
         {
-            Message($"Голос добавлен. Когда откроются глаза, скажите «{Options.Name}, который час?»");
+            Message(AppLocale.T(
+                $"Голос добавлен. Когда откроются глаза, скажите «{Options.Name}, который час?»",
+                $"Voice added. When the eyes open, say \"{Options.Name}, what time is it?\""));
         }
     }
 
@@ -178,7 +183,7 @@ internal sealed partial class Desktop
                 if (Control.Running || Pending != null) Command(LocalCommand.Stop);
                 hearing = false;
                 VoiceTrace.Gap(e.Source == "overload");
-                if (Active && interrupted) Message("Часть речи потеряна. Повторите поручение целиком.");
+                if (Active && interrupted) Message(AppLocale.T("Часть речи потеряна. Повторите поручение целиком.", "Part of the speech was lost. Please repeat your request."));
                 ShowState();
                 return;
             case "error":
@@ -194,7 +199,9 @@ internal sealed partial class Desktop
                     return;
                 }
                 microphoneState = Pose.Failed;
-                SpeechStatus = "Не удалось включить голосовое управление. Проверьте микрофон и нажмите «Сохранить».";
+                SpeechStatus = AppLocale.T(
+                    "Не удалось включить голосовое управление. Проверьте микрофон и нажмите «Сохранить».",
+                    "Could not enable voice control. Check your microphone and click \"Save\".");
                 Panel.Mic.Text = SpeechStatus;
                 PreferencesWindow?.ShowSpeechStatus(SpeechStatus);
                 if (Active) Message(SpeechStatus);
@@ -212,7 +219,7 @@ internal sealed partial class Desktop
                 restartSpeech = false;
                 if (e.Event == "listening") retriedStartup = false;
                 microphoneState = null;
-                SpeechStatus = "Микрофон включён";
+                SpeechStatus = AppLocale.T("Микрофон включён", "Microphone active");
                 Panel.Mic.Text = SpeechStatus;
                 PreferencesWindow?.ShowSpeechStatus(SpeechStatus);
                 ShowState();
@@ -359,7 +366,9 @@ internal sealed partial class Desktop
                 if (e.Final && !enrolled && !Muted && !Control.Running && Pending == null &&
                     Active && e.Start == listeningSince && !string.IsNullOrWhiteSpace(e.Text) &&
                     (Unrestricted || Commands.Addressed(Options.Name, e.Text, out _)))
-                    Message("Слышу речь, но не узнал голос. Повторите ближе к микрофону или проверьте профиль в настройках голоса.");
+                    Message(AppLocale.T(
+                        "Слышу речь, но не узнал голос. Повторите ближе к микрофону или проверьте профиль в настройках голоса.",
+                        "I heard speech, but did not recognize your voice. Move closer to the microphone or check your voice profile."));
                 break;
             case SpeechIntent.Control:
                 Command(turn.Control!.Value);
@@ -371,7 +380,9 @@ internal sealed partial class Desktop
                 {
                     if (e.Start < listeningSince)
                     {
-                        Message("Слышу продолжение. Если действие актуально, подтвердите его ещё раз.");
+                        Message(AppLocale.T(
+                            "Слышу продолжение. Если действие актуально, подтвердите его ещё раз.",
+                            "I heard you keep speaking. If this action is still needed, please confirm it again."));
                         break;
                     }
                     // A new utterance invalidates the pending review. Only the exact

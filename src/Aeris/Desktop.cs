@@ -65,6 +65,8 @@ internal sealed partial class Desktop : IDisposable
             quit();
         };
         Options = file.Load();
+        AppLocale.Apply(Options.Language);
+        RefreshLocalizedUi();
         isolated = permitted != null;
         book = new(() => new Aeris.Cloud.Spending(file.Root) { Limits = Options.Limits });
         this.devices = devices;
@@ -95,7 +97,9 @@ internal sealed partial class Desktop : IDisposable
             if (!Active || closed) return;
             Control.Stop();
             ShowState();
-            Message($"Наблюдение приостановлено ({error}). Откройте сеанс заново.");
+            Message(AppLocale.T(
+                $"Наблюдение приостановлено ({error}). Откройте сеанс заново.",
+                $"Screen observation paused ({error}). Start a new session."));
         });
         Control.Settings = Options.Transfer;
         interrupts = new(Control, cmd => ui.InvokeAsync(() =>
@@ -121,6 +125,19 @@ internal sealed partial class Desktop : IDisposable
         watch.Tick += (_, _) => Track();
     }
 
+    internal void RefreshLocalizedUi()
+    {
+        Aeris.Cloud.CloudLocale.IsRussian = AppLocale.IsRussian;
+        Icon.ApplyLocalization();
+        Panel.ApplyLocalization();
+        Marker.ApplyLocalization();
+        if (Practice)
+        {
+            Panel.Mic.Text = AppLocale.T("Учебный режим. Микрофон и облако выключены.", "Practice mode. Microphone and cloud are off.");
+            Icon.Sphere.ToolTip = AppLocale.T("AERIS  ·  Учебный режим", "AERIS  ·  Practice Mode");
+        }
+    }
+
     internal void Start()
     {
         Listen();
@@ -129,16 +146,14 @@ internal sealed partial class Desktop : IDisposable
         MaintainArchive(true);
         if (!isolated && Options.Tools.Contains(Tool.Integration))
             installed = Task.Run(InstalledPrograms.Read);
-        if (Practice)
-        {
-            Panel.Mic.Text = "Учебный режим. Микрофон и облако выключены.";
-            Icon.Sphere.ToolTip = "AERIS  ·  Учебный режим";
-        }
+        RefreshLocalizedUi();
         var p = Options.Position;
         Screen = p is { } pos ? Display.At(pos) : Display.All()[0];
         Place(p);
         if (!interrupts.Available || !HotkeyReady)
-            Message("Защита ввода недоступна. Проверьте горячую клавишу и перезапустите AERIS.");
+            Message(AppLocale.T(
+                "Защита ввода недоступна. Проверьте горячую клавишу и перезапустите AERIS.",
+                "Input protection is unavailable. Check the Stop hotkey and restart AERIS."));
     }
 
     internal void ToggleMicrophone()
@@ -181,27 +196,27 @@ internal sealed partial class Desktop : IDisposable
 
         if (Control.Running)
         {
-            Add("Стоп", "M3,3 L11,3 L11,11 L3,11 Z", () => Command(LocalCommand.Stop), "#FB7185");
-            Add(Control.Paused ? "Продолжить" : "Пауза",
+            Add(AppLocale.T("Стоп", "Stop"), "M3,3 L11,3 L11,11 L3,11 Z", () => Command(LocalCommand.Stop), "#FB7185");
+            Add(Control.Paused ? AppLocale.T("Продолжить", "Resume") : AppLocale.T("Пауза", "Pause"),
                 Control.Paused ? "M4,2.5 L11.5,7 L4,11.5 Z" : "M4.5,2.5 L4.5,11.5 M9.5,2.5 L9.5,11.5",
                 () => Command(Control.Paused ? LocalCommand.Resume : LocalCommand.Pause), "#FCD34D");
             menu.Items.Add(new Separator());
         }
 
         if (Options.Voice.Microphone)
-            Add("Выключить микрофон", "M7,1.5 A2.2,2.2 0 0 1 9.2,3.7 L9.2,6.8 M4.8,4.8 L4.8,6.8 A2.2,2.2 0 0 0 8.5,8.4 M2.8,6.6 A4.2,4.2 0 0 0 9.6,9.9 M7,10.8 L7,13 M4.8,13 L9.2,13 M2,2 L12,12", ToggleMicrophone, "#FDA4AF");
+            Add(AppLocale.T("Выключить микрофон", "Mute microphone"), "M7,1.5 A2.2,2.2 0 0 1 9.2,3.7 L9.2,6.8 M4.8,4.8 L4.8,6.8 A2.2,2.2 0 0 0 8.5,8.4 M2.8,6.6 A4.2,4.2 0 0 0 9.6,9.9 M7,10.8 L7,13 M4.8,13 L9.2,13 M2,2 L12,12", ToggleMicrophone, "#FDA4AF");
         else
-            Add("Включить микрофон", "M7,1.5 A2.2,2.2 0 0 1 9.2,3.7 L9.2,6.8 A2.2,2.2 0 0 1 4.8,6.8 L4.8,3.7 A2.2,2.2 0 0 1 7,1.5 Z M2.8,6.6 A4.2,4.2 0 0 0 11.2,6.6 M7,10.8 L7,13 M4.8,13 L9.2,13", ToggleMicrophone, "#6EE7B7");
+            Add(AppLocale.T("Включить микрофон", "Unmute microphone"), "M7,1.5 A2.2,2.2 0 0 1 9.2,3.7 L9.2,6.8 A2.2,2.2 0 0 1 4.8,6.8 L4.8,3.7 A2.2,2.2 0 0 1 7,1.5 Z M2.8,6.6 A4.2,4.2 0 0 0 11.2,6.6 M7,10.8 L7,13 M4.8,13 L9.2,13", ToggleMicrophone, "#6EE7B7");
 
         if (Active && Panel.IsVisible && Pending == null)
-            Add("Скрыть ответ", "M2,7 C4,3.5 10,3.5 12,7 C10,10.5 4,10.5 2,7 M2,2 L12,12", HideText);
+            Add(AppLocale.T("Скрыть ответ", "Hide reply"), "M2,7 C4,3.5 10,3.5 12,7 C10,10.5 4,10.5 2,7 M2,2 L12,12", HideText);
         if (Marker.IsVisible)
-            Add("Убрать подсказку", "M3,3 L11,11 M11,3 L3,11", ClearMark);
+            Add(AppLocale.T("Убрать подсказку", "Clear hint"), "M3,3 L11,11 M11,3 L3,11", ClearMark);
 
         menu.Items.Add(new Separator());
         if (!Practice)
-            Add("Настройки", "M7,4.5 A2.5,2.5 0 1 0 7,9.5 A2.5,2.5 0 1 0 7,4.5 M7,1.5 L7,3 M7,11 L7,12.5 M1.5,7 L3,7 M11,7 L12.5,7 M3.1,3.1 L4.2,4.2 M9.8,9.8 L10.9,10.9 M10.9,3.1 L9.8,4.2 M4.2,9.8 L3.1,10.9", Settings, "#7DD3FC");
-        Add("Выход", "M7,1.8 L7,7 M4,3.4 A4.8,4.8 0 1 0 10,3.4", quit, "#FCA5A5");
+            Add(AppLocale.T("Настройки", "Settings"), "M7,4.5 A2.5,2.5 0 1 0 7,9.5 A2.5,2.5 0 1 0 7,4.5 M7,1.5 L7,3 M7,11 L7,12.5 M1.5,7 L3,7 M11,7 L12.5,7 M3.1,3.1 L4.2,4.2 M9.8,9.8 L10.9,10.9 M10.9,3.1 L9.8,4.2 M4.2,9.8 L3.1,10.9", Settings, "#7DD3FC");
+        Add(AppLocale.T("Выход", "Exit"), "M7,1.8 L7,7 M4,3.4 A4.8,4.8 0 1 0 10,3.4", quit, "#FCA5A5");
     }
 
     internal void Switch(Display screen)
@@ -249,7 +264,7 @@ internal sealed partial class Desktop : IDisposable
         try { file.Save(Options); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            Message("Не удалось сохранить позицию.");
+            Message(AppLocale.T("Не удалось сохранить позицию.", "Failed to save window position."));
         }
     }
 
@@ -342,7 +357,9 @@ internal sealed partial class Desktop : IDisposable
     {
         Activate();
         Track();
-        if (Practice) Message("Ответы видны поверх рабочего окна. Завершить сеанс можно в меню «Капли».");
+        if (Practice) Message(AppLocale.T(
+            "Ответы видны поверх рабочего окна. Завершить сеанс можно в меню «Капли».",
+            "Replies appear over your active window. Use the Drop context menu to exit."));
         else if (LastMessage != null) { Panel.Show(); Align(); }
         else if (!Options.Voice.Microphone || !Unrestricted && Voices.Available.Count == 0) Message(SpeechStatus);
     }
@@ -411,11 +428,11 @@ internal sealed partial class Desktop : IDisposable
                 hearing = false;
                 Revoke();
                 ClearMark();
-                if (Active) Message("Остановлено. Сеанс открыт." + (batchProgress == null ? "" : "\n" + batchProgress));
+                if (Active) Message(AppLocale.T("Остановлено. Сеанс открыт.", "Stopped. Session remains open.") + (batchProgress == null ? "" : "\n" + batchProgress));
                 batchProgress = null;
                 Trace?.Invoke("stop");
                 break;
-            case LocalCommand.Pause: Control.Pause(); ClearMark(); if (Active) Message("На паузе."); break;
+            case LocalCommand.Pause: Control.Pause(); ClearMark(); if (Active) Message(AppLocale.T("На паузе.", "Paused.")); break;
             case LocalCommand.Resume:
                 Control.Continue();
                 if (Pending != null && question != null) Message(question); else Panel.Hide();
@@ -480,7 +497,7 @@ internal sealed partial class Desktop : IDisposable
         var normalized = Commands.Normalize(body);
         foreach (var (cmd, name) in Options.Commands)
             if (normalized == Commands.Normalize(name)) { Command(cmd); return; }
-        if (Muted) { Message("Приём поручений на паузе. Скажите «Слушай»."); return; }
+        if (Muted) { Message(AppLocale.T($"Приём поручений на паузе. Скажите «{Options.Commands[LocalCommand.Listen]}».", $"Listening is paused. Say \"{Options.Commands[LocalCommand.Listen]}\".")); return; }
         if (Pending != null && ConsentOptions.Declined(body))
         {
             Respond(Pending.Id, false);
@@ -501,7 +518,7 @@ internal sealed partial class Desktop : IDisposable
         }
         if (Pending == null && consentPhrase)
         {
-            Message("Сейчас нет действия для подтверждения.");
+            Message(AppLocale.T("Сейчас нет действия для подтверждения.", "There is no action waiting for confirmation."));
             return;
         }
         Track();
@@ -538,7 +555,7 @@ internal sealed partial class Desktop : IDisposable
     async Task<Report> Resolve(Job job, string body, SpokenWord[]? words, SpokenView? early, Suspended? suspended)
     {
         if (!isolated) await ui.InvokeAsync(ReloadExternalOptions);
-        if (!interrupts.Available || !HotkeyReady) return new("Проверьте доступность перехвата и горячей клавиши.");
+        if (!interrupts.Available || !HotkeyReady) return new(AppLocale.T("Проверьте доступность перехвата и горячей клавиши.", "Check input hook availability and the Stop hotkey."));
         if (!HasProvider) return new(NoProvider, true);
         if (ForceNativeAgent || Unrestricted && !isolated)
             return await new NativeAgent(this, job, body).Run();
@@ -557,9 +574,9 @@ internal sealed partial class Desktop : IDisposable
         }
         catch (OperationCanceledException) when (job.Cancellation.IsCancellationRequested) { return; }
         catch (RequestBlocked ex) { outcome = new(ex.Message); }
-        catch (TimeoutException) { outcome = new("Окно не отвечает. Проверьте результат перед повтором."); }
-        catch (InvalidOperationException) { outcome = new("Элемент изменился или найдено несколько совпадений. Уточните цель."); }
-        catch (Exception ex) { outcome = new($"Не удалось проверить результат ({ex.GetType().Name})."); }
+        catch (TimeoutException) { outcome = new(AppLocale.T("Окно не отвечает. Проверьте результат перед повтором.", "Window did not respond. Check the result before retrying.")); }
+        catch (InvalidOperationException) { outcome = new(AppLocale.T("Элемент изменился или найдено несколько совпадений. Уточните цель.", "The target changed or matched multiple controls. Please clarify.")); }
+        catch (Exception ex) { outcome = new(AppLocale.T($"Не удалось проверить результат ({ex.GetType().Name}).", $"Could not verify result ({ex.GetType().Name}).")); }
         finally
         {
             if (spokenRequest?.Owner == job) spokenRequest = null;
@@ -594,17 +611,17 @@ internal sealed partial class Desktop : IDisposable
         if (state.State is WaitReason.Ready or WaitReason.Listening or WaitReason.Pointer or WaitReason.PhysicalInput) return;
         var status = state.State switch
         {
-            WaitReason.Countdown => $"Возьму управление через {Math.Ceiling(state.RemainingMs / 1000d)} с",
-            WaitReason.NeedPermission => "Передайте управление, когда будете готовы.",
-            _ => "Жду освобождения управления"
+            WaitReason.Countdown => AppLocale.T($"Возьму управление через {Math.Ceiling(state.RemainingMs / 1000d)} с", $"Taking control in {Math.Ceiling(state.RemainingMs / 1000d)} s"),
+            WaitReason.NeedPermission => AppLocale.T("Передайте управление, когда будете готовы.", "Hand over control when you are ready."),
+            _ => AppLocale.T("Жду освобождения управления", "Waiting for input to be released")
         };
         if (lastStatus == status && LastMessage == status && Panel.IsVisible && Panel.Choices.Children.Count > 0) return;
         ShowState(Pose.Held);
         lastStatus = status;
         Message(status);
         Panel.Choices.Children.Clear();
-        Choice("Передать сейчас", () => Command(LocalCommand.Grant));
-        Choice("Оставить мне", () => Command(LocalCommand.Keep));
+        Choice(AppLocale.T("Передать сейчас", "Hand over now"), () => Command(LocalCommand.Grant));
+        Choice(AppLocale.T("Оставить мне", "Keep control"), () => Command(LocalCommand.Keep));
         Trace?.Invoke(state.State == WaitReason.Countdown ? "countdown" : "transfer-wait");
     });
 

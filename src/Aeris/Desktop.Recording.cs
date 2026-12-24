@@ -1,4 +1,5 @@
 using System.Windows;
+using Aeris.Core;
 using Aeris.Recording;
 using Aeris.UI;
 using Aeris.Windows;
@@ -48,7 +49,7 @@ internal sealed partial class Desktop
         }
         catch (Exception ex) when (Archive.FileError(ex) || ex is FormatException)
         {
-            Message("Ошибка настроек записи. Проверьте папку и параметры архива.");
+            Message(AppLocale.T("Ошибка настроек записи. Проверьте папку и параметры архива.", "Recording configuration error. Check the archive folder and settings."));
         }
     }
 
@@ -60,7 +61,7 @@ internal sealed partial class Desktop
             if (Recording != active) return;
             Recording = null;
             Icon.Recording.Visibility = Visibility.Collapsed;
-            Message("Запись остановлена. Проверьте место на диске и доступ к папке архива.");
+            Message(AppLocale.T("Запись остановлена. Проверьте место на диске и доступ к папке архива.", "Recording stopped. Check disk space and archive folder permissions."));
         }
     }
 
@@ -85,19 +86,22 @@ internal sealed partial class Desktop
             if (archive.Settings.After == Retention.Ask)
             {
                 save = isolated ? SaveChoice?.Invoke(clip) == true :
-                    MessageBox.Show($"Сохранить запись от {clip.Started.LocalDateTime:g} в архиве?\n\n" +
-                        $"Объём {clip.Bytes / 1048576d:N2} МБ. При отказе запись будет удалена.",
-                        "AERIS • Запись сеанса", MessageBoxButton.YesNo, MessageBoxImage.Question,
+                    MessageBox.Show(
+                        AppLocale.T(
+                            $"Сохранить запись от {clip.Started.LocalDateTime:g} в архиве?\n\nОбъём {clip.Bytes / 1048576d:N2} МБ. При отказе запись будет удалена.",
+                            $"Save recording from {clip.Started.LocalDateTime:g} to the archive?\n\nSize: {clip.Bytes / 1048576d:N2} MB. Declining deletes the recording."),
+                        AppLocale.T("AERIS • Запись сеанса", "AERIS • Session Recording"),
+                        MessageBoxButton.YesNo, MessageBoxImage.Question,
                         MessageBoxResult.No) == MessageBoxResult.Yes;
             }
             var saved = await Task.Run(() => archive.Decide(clip, save));
             if (saved == null && (save == true || archive.Settings.After == Retention.Archive) && !closed)
-                Message("Запись превысила лимит архива и была удалена.");
+                Message(AppLocale.T("Запись превысила лимит архива и была удалена.", "Recording exceeded the archive limit and was deleted."));
             Recorded?.Invoke(saved);
         }
         catch (Exception)
         {
-            if (!closed) Message("Не удалось завершить запись. Проверьте папку архива.");
+            if (!closed) Message(AppLocale.T("Не удалось завершить запись. Проверьте папку архива.", "Failed to finalize recording. Check the archive folder."));
         }
     }
 
@@ -122,7 +126,7 @@ internal sealed partial class Desktop
         {
             if (t.Exception != null) ui.InvokeAsync(() =>
             {
-                if (!closed) Panel.Mic.Text = "Не удалось очистить старые записи. Проверьте папку архива.";
+                if (!closed) Panel.Mic.Text = AppLocale.T("Не удалось очистить старые записи. Проверьте папку архива.", "Failed to prune old recordings. Check the archive folder.");
             });
         }, TaskScheduler.Default);
     }

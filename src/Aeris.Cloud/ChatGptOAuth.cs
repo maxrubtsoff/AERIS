@@ -130,7 +130,9 @@ public static class ChatGptOAuth
         try { ctx = await listener.GetContextAsync().ConfigureAwait(false); }
         catch (Exception) when (timeout.IsCancellationRequested)
         {
-            throw new OperationCanceledException("Время ожидания входа через ChatGPT истекло или вход отменён.");
+            throw new OperationCanceledException(CloudLocale.T(
+                "Время ожидания входа через ChatGPT истекло или вход отменён.",
+                "ChatGPT sign-in timed out or was cancelled."));
         }
 
         var qs = ctx.Request.QueryString;
@@ -142,13 +144,13 @@ public static class ChatGptOAuth
 
         if (!string.IsNullOrEmpty(error))
         {
-            await WriteCallbackHtml(ctx.Response, false, $"Вход отклонён: {errorDesc ?? error}").ConfigureAwait(false);
-            throw new InvalidOperationException($"OpenAI отклонил вход: {errorDesc ?? error}");
+            await WriteCallbackHtml(ctx.Response, false, CloudLocale.T($"Вход отклонён: {errorDesc ?? error}", $"Sign-in rejected: {errorDesc ?? error}")).ConfigureAwait(false);
+            throw new InvalidOperationException(CloudLocale.T($"OpenAI отклонил вход: {errorDesc ?? error}", $"OpenAI rejected sign-in: {errorDesc ?? error}"));
         }
         if (!string.Equals(returnedState, state, StringComparison.Ordinal) || string.IsNullOrWhiteSpace(code))
         {
-            await WriteCallbackHtml(ctx.Response, false, "Некорректный ответ авторизации (state/code).").ConfigureAwait(false);
-            throw new InvalidOperationException("Некорректный ответ OAuth (несовпадение state или пустой code).");
+            await WriteCallbackHtml(ctx.Response, false, CloudLocale.T("Некорректный ответ авторизации (state/code).", "Invalid authorization response (state/code).")).ConfigureAwait(false);
+            throw new InvalidOperationException(CloudLocale.T("Некорректный ответ OAuth (несовпадение state или пустой code).", "Invalid OAuth response (state mismatch or empty code)."));
         }
 
         string exchangeClientId = !string.IsNullOrWhiteSpace(callbackClientId) ? callbackClientId : initialClientId;
@@ -168,12 +170,14 @@ public static class ChatGptOAuth
         }
         catch (Exception ex)
         {
-            await WriteCallbackHtml(ctx.Response, false, $"Не удалось завершить вход: {ex.Message}").ConfigureAwait(false);
+            await WriteCallbackHtml(ctx.Response, false, CloudLocale.T($"Не удалось завершить вход: {ex.Message}", $"Could not complete sign-in: {ex.Message}")).ConfigureAwait(false);
             throw;
         }
 
         SaveSession(session);
-        await WriteCallbackHtml(ctx.Response, true, "Вход в ChatGPT выполнен! Можно закрыть вкладку и вернуться в AERIS.").ConfigureAwait(false);
+        await WriteCallbackHtml(ctx.Response, true, CloudLocale.T(
+            "Вход в ChatGPT выполнен! Можно закрыть вкладку и вернуться в AERIS.",
+            "Signed in to ChatGPT! You can close this tab and return to AERIS.")).ConfigureAwait(false);
         return new ChatGptAccountInfo(session.Email, session.Name, session.ExpiresAtUtc, session.ClientId);
     }
 
@@ -199,7 +203,9 @@ public static class ChatGptOAuth
             string cidKind = string.Equals(clientId, DynamicClientId, StringComparison.Ordinal)
                 ? DynamicClientId
                 : (clientId.Length <= 12 ? clientId : clientId[..12] + "…");
-            throw new HttpRequestException($"Не удалось получить OAuth-токен ({(int)resp.StatusCode}, cid={cidKind}): {Short(body)}", null, resp.StatusCode);
+            throw new HttpRequestException(CloudLocale.T(
+                $"Не удалось получить OAuth-токен ({(int)resp.StatusCode}, cid={cidKind}): {Short(body)}",
+                $"Failed to obtain OAuth token ({(int)resp.StatusCode}, cid={cidKind}): {Short(body)}"), null, resp.StatusCode);
         }
 
         return ParseTokenResponse(body, clientId, hostId, previous: null);
@@ -209,7 +215,7 @@ public static class ChatGptOAuth
         ChatGptSession current, HttpMessageHandler handler, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(current.RefreshToken))
-            throw new InvalidOperationException("Нет refresh_token — войдите через ChatGPT заново.");
+            throw new InvalidOperationException(CloudLocale.T("Нет refresh_token — войдите через ChatGPT заново.", "Missing refresh_token — please sign in with ChatGPT again."));
         using var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(20) };
         var form = new Dictionary<string, string>
         {
@@ -222,7 +228,9 @@ public static class ChatGptOAuth
         using var resp = await client.SendAsync(req, HttpCompletionOption.ResponseContentRead, ct).ConfigureAwait(false);
         var body = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
         if (!resp.IsSuccessStatusCode)
-            throw new HttpRequestException($"Не удалось обновить токен ChatGPT ({(int)resp.StatusCode}). Войдите заново.", null, resp.StatusCode);
+            throw new HttpRequestException(CloudLocale.T(
+                $"Не удалось обновить токен ChatGPT ({(int)resp.StatusCode}). Войдите заново.",
+                $"Failed to refresh ChatGPT token ({(int)resp.StatusCode}). Please sign in again."), null, resp.StatusCode);
 
         return ParseTokenResponse(body, current.ClientId, current.HostId, current);
     }
@@ -231,7 +239,9 @@ public static class ChatGptOAuth
     public static async Task<string> GetAccessTokenAsync(IWebProxy? proxy, CancellationToken ct)
     {
         var session = ReadSession()
-            ?? throw new FileNotFoundException("Аккаунт ChatGPT не подключён. Нажмите «Войти через ChatGPT» в настройках.");
+            ?? throw new FileNotFoundException(CloudLocale.T(
+                "Аккаунт ChatGPT не подключён. Нажмите «Войти через ChatGPT» в настройках.",
+                "ChatGPT account is not connected. Click \"Sign in with ChatGPT\" in Settings."));
         if (session.ExpiresAtUtc > DateTimeOffset.UtcNow.AddMinutes(3) && session.AccessToken.Length > 0)
             return session.AccessToken;
 
@@ -326,12 +336,16 @@ public static class ChatGptOAuth
 
     static async Task WriteCallbackHtml(HttpListenerResponse resp, bool ok, string message)
     {
+        string lang = CloudLocale.IsRussian ? "ru" : "en";
+        string heading = ok
+            ? CloudLocale.T("AERIS подключён", "AERIS Connected")
+            : CloudLocale.T("Ошибка входа", "Sign-in Error");
         string html = $$"""
-            <!DOCTYPE html><html lang="ru"><head><meta charset="utf-8"><title>AERIS • ChatGPT</title>
+            <!DOCTYPE html><html lang="{{lang}}"><head><meta charset="utf-8"><title>AERIS • ChatGPT</title>
             <style>body{margin:0;height:100vh;display:flex;align-items:center;justify-content:center;background:#0b1220;color:#f1f5f9;font-family:Segoe UI,sans-serif}
             .card{padding:28px 34px;border-radius:16px;background:#132036;border:1px solid {{(ok ? "#38bdf8" : "#f43f5e")}};max-width:440px;text-align:center}
             h2{margin:0 0 10px;color:{{(ok ? "#38bdf8" : "#fda4af")}}}p{margin:0;color:#cbd5e1;font-size:14px}</style></head>
-            <body><div class="card"><h2>{{(ok ? "AERIS подключён" : "Ошибка входа")}}</h2><p>{{WebUtility.HtmlEncode(message)}}</p></div></body></html>
+            <body><div class="card"><h2>{{heading}}</h2><p>{{WebUtility.HtmlEncode(message)}}</p></div></body></html>
             """;
         var bytes = Encoding.UTF8.GetBytes(html);
         resp.StatusCode = ok ? 200 : 400;

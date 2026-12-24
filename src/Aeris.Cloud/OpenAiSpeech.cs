@@ -12,7 +12,7 @@ public sealed record SpeechConfig(
     SpeechProvider Provider = SpeechProvider.Local,
     string? Url = null,
     string? ModelId = null,
-    string Language = "ru")
+    string Language = "auto")
 {
     public Uri? Endpoint => string.IsNullOrWhiteSpace(Url) ? null : ModelProfile.ParseEndpoint(Url);
     public bool LocalEndpoint => Endpoint is { } u && u.IsLoopback &&
@@ -21,12 +21,14 @@ public sealed record SpeechConfig(
     public void Validate()
     {
         if (!Enum.IsDefined(Provider))
-            throw new FormatException("Неизвестный тип облачного распознавания речи.");
+            throw new FormatException(CloudLocale.T("Неизвестный тип облачного распознавания речи.", "Unknown cloud speech provider."));
         if (Provider == SpeechProvider.OpenAiCompatible)
         {
             _ = ModelProfile.ParseEndpoint(Url ?? "");
             if (string.IsNullOrWhiteSpace(ModelId) || ModelId.Length > 120)
-                throw new FormatException("Укажите ID модели STT (например, whisper-1 или whisper-large-v3-turbo).");
+                throw new FormatException(CloudLocale.T(
+                    "Укажите ID модели STT (например, whisper-1 или whisper-large-v3-turbo).",
+                    "Enter an STT model ID (e.g., whisper-1 or whisper-large-v3-turbo)."));
         }
     }
 }
@@ -37,21 +39,30 @@ public sealed class OpenAiTranscriber : ITranscriber
 {
     readonly Uri endpoint;
     readonly string modelId;
-    readonly string language;
+    readonly string? language;
     readonly Func<string?> readKey;
     readonly Func<HttpMessageHandler> handlerFactory;
 
     [SupportedOSPlatform("windows")]
-    public OpenAiTranscriber(SpeechConfig config, IWebProxy? proxy = null)
+    public OpenAiTranscriber(SpeechConfig config, IWebProxy? proxy = null, string? resolvedLanguage = null)
         : this(
             config.Endpoint ?? throw new ArgumentException("STT endpoint required"),
             config.ModelId ?? "whisper-1",
-            string.IsNullOrWhiteSpace(config.Language) ? "ru" : config.Language,
+            EffectiveLanguage(config.Language, resolvedLanguage),
             () => Credentials.ReadCustomByEndpoint(config.Endpoint!, config.LocalEndpoint),
             () => ProviderConnection.Handler(proxy))
     { }
 
-    internal OpenAiTranscriber(Uri endpoint, string modelId, string language,
+    internal static string? EffectiveLanguage(string? configLanguage, string? resolvedLanguage)
+    {
+        if (string.Equals(configLanguage, "detect", StringComparison.OrdinalIgnoreCase)) return null;
+        if (!string.IsNullOrWhiteSpace(configLanguage) &&
+            !configLanguage.Equals("auto", StringComparison.OrdinalIgnoreCase))
+            return configLanguage.Trim().ToLowerInvariant();
+        return string.IsNullOrWhiteSpace(resolvedLanguage) ? null : resolvedLanguage.Trim().ToLowerInvariant();
+    }
+
+    internal OpenAiTranscriber(Uri endpoint, string modelId, string? language,
         Func<string?> readKey, Func<HttpMessageHandler> handlerFactory)
     {
         this.endpoint = endpoint;

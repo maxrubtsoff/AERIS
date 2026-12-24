@@ -151,11 +151,12 @@ internal sealed class SpeechHost(Action<SpeechEvent> receive, string? entryPoint
         }
     }
 
-    internal void Listen(VoiceSettings settings, string name, bool enabled, string? stop = null, bool omni = false, bool stream = false)
+    internal void Listen(VoiceSettings settings, string name, bool enabled, string? stop = null, bool omni = false,
+        bool stream = false, string? language = "ru", string? shortPrompt = null)
     {
         if (!enabled || !settings.Microphone) { Command("off"); return; }
         var id = startup = Guid.NewGuid().ToString("N");
-        Post(new { op = "listen", id, mode = settings.Recognizer, name, stop, omni, stream, vocabulary = settings.Vocabulary }, true);
+        Post(new { op = "listen", id, mode = settings.Recognizer, name, stop, omni, stream, vocabulary = settings.Vocabulary, language, shortPrompt }, true);
         _ = RequireDecoder(generation, id);
     }
 

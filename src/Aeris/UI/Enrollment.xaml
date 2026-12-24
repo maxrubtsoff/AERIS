@@ -3,8 +3,8 @@
         Title="AERIS • Добавление голоса" WindowStartupLocation="CenterOwner" ResizeMode="NoResize"
         Background="{StaticResource Panel}" Foreground="{StaticResource Ink}" FontSize="15" FontFamily="Segoe UI">
     <StackPanel Margin="25">
-        <TextBlock Text="Голосовой профиль" FontWeight="SemiBold" FontSize="23"/>
-        <TextBlock Text="Имя на этом компьютере" Margin="0,18,0,6" Foreground="{StaticResource Dim}"/>
+        <TextBlock x:Name="HeadingText" Text="Голосовой профиль" FontWeight="SemiBold" FontSize="23"/>
+        <TextBlock x:Name="NameLabel" Text="Имя на этом компьютере" Margin="0,18,0,6" Foreground="{StaticResource Dim}"/>
         <TextBox x:Name="ProfileName" MaxLength="60"/>
         <TextBlock x:Name="Detail" TextWrapping="Wrap" Foreground="{StaticResource Dim}" Margin="0,14"/>
         <TextBlock x:Name="Step" Foreground="{StaticResource Accent}"/>

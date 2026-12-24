@@ -1,6 +1,8 @@
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
+using Aeris.Core;
 using Aeris.Recording;
 using Aeris.Windows;
 using NAudio.Wave;
@@ -24,8 +26,20 @@ public partial class MovieWindow : Window
         InitializeComponent();
         devices = useSound;
         file = clip;
+        Title = AppLocale.T("AERIS • Просмотр записи", "AERIS • Recording Viewer");
+        ReadOnlyLabel.Text = AppLocale.T("Только просмотр", "View only");
+        AutomationProperties.SetName(Timeline, AppLocale.T("Позиция в записи", "Recording timeline"));
+        Play.Content = AppLocale.T("Воспроизвести", "Play");
+        SystemTrack.Content = AppLocale.T("Приложение", "App audio");
+        VoiceTrack.Content = AppLocale.T("Микрофон", "Microphone");
+        Note.Text = AppLocale.T(
+            "Во время просмотра голосовые команды отключены. Закройте окно, чтобы вернуться к работе.",
+            "Voice commands are paused during playback. Close this window to resume.");
+        AutomationProperties.SetName(Frame, AppLocale.T("Защищённое изображение экрана", "Protected screen recording"));
         SourceInitialized += (_, _) => Native.SetWindowDisplayAffinity(this.Hwnd(), 0x11);
-        Header.Text = $"Запись от {clip.Started.LocalDateTime:g}   ·   {(clip.Encrypted ? "Зашифровано" : "Без шифрования")}";
+        Header.Text = AppLocale.T(
+            $"Запись от {clip.Started.LocalDateTime:g}   ·   {(clip.Encrypted ? "Зашифровано" : "Без шифрования")}",
+            $"Recording from {clip.Started.LocalDateTime:g}   ·   {(clip.Encrypted ? "Encrypted" : "Unencrypted")}");
         Loaded += async (_, _) => await LoadMovie();
         Play.Click += (_, _) => { if (timer.IsEnabled) PauseMovie(); else PlayMovie(); };
         timer.Tick += (_, _) =>
@@ -60,14 +74,14 @@ public partial class MovieWindow : Window
             if (closed) { loaded.Dispose(); return; }
             movie = loaded;
             frames = loaded.Timeline.Where(p => p.Track == Track.Video).ToArray();
-            if (frames.Length == 0) { Note.Text = "В записи нет кадров."; return; }
+            if (frames.Length == 0) { Note.Text = AppLocale.T("В записи нет кадров.", "No frames in this recording."); return; }
             VoiceTrack.IsChecked = VoiceTrack.IsEnabled = loaded.Timeline.Any(p => p.Track == Track.Microphone);
             SystemTrack.IsChecked = SystemTrack.IsEnabled = loaded.Timeline.Any(p => p.Track == Track.System);
             Timeline.Maximum = Math.Max(1L, loaded.Duration);
             Play.IsEnabled = true;
             ShowFrame();
         }
-        catch (Exception) { Note.Text = "Запись повреждена или недоступна этому профилю Windows."; }
+        catch (Exception) { Note.Text = AppLocale.T("Запись повреждена или недоступна этому профилю Windows.", "Recording is corrupted or inaccessible to this Windows profile."); }
     }
 
     void ShowFrame()
@@ -94,7 +108,7 @@ public partial class MovieWindow : Window
         catch (Exception)
         {
             Frame.Source = null;
-            Note.Text = "Ошибка при чтении кадра.";
+            Note.Text = AppLocale.T("Ошибка при чтении кадра.", "Failed to read frame.");
             PauseMovie();
         }
     }
@@ -102,7 +116,7 @@ public partial class MovieWindow : Window
     void PauseMovie()
     {
         timer.Stop();
-        Play.Content = "Воспроизвести";
+        Play.Content = AppLocale.T("Воспроизвести", "Play");
         player?.Dispose();
         player = null;
     }
@@ -126,11 +140,11 @@ public partial class MovieWindow : Window
             {
                 player?.Dispose();
                 player = null;
-                Note.Text = "Звук недоступен. Продолжаю показ без звука.";
+                Note.Text = AppLocale.T("Звук недоступен. Продолжаю показ без звука.", "Audio unavailable. Continuing muted.");
             }
         }
         began = Environment.TickCount64 - (long)Timeline.Value;
         timer.Start();
-        Play.Content = "Пауза";
+        Play.Content = AppLocale.T("Пауза", "Pause");
     }
 }

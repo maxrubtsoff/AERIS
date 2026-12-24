@@ -54,7 +54,9 @@ internal sealed partial class Desktop
     });
     bool Installed(PlannerRef key) => Credentials.Installed(key.Kind, Options.Cloud.Profile(key));
     bool HasProvider => Options.Cloud.Enabled && (isolated ? SimulatedProvider != null : Options.Cloud.Order.Any(Installed));
-    const string NoProvider = "Для такого поручения нужна доступная модель. Проверьте раздел «Модели» и ключ API.";
+    static string NoProvider => AppLocale.T(
+        "Для такого поручения нужна доступная модель. Проверьте раздел «Модели» и ключ API.",
+        "An available AI model is required. Check Settings → Models & Network and your API key or ChatGPT login.");
     sealed class Declined : Exception;
     sealed class StaleView : Exception;
 
@@ -79,7 +81,7 @@ internal sealed partial class Desktop
         Spending payments;
         try { payments = await Task.Run(() => Book, token); }
         catch (Exception ex) when (ex is not OperationCanceledException)
-        { throw new AccountingException("Не удалось открыть журнал расходов.", ex); }
+        { throw new AccountingException(AppLocale.T("Не удалось открыть журнал расходов.", "Failed to open spending log."), ex); }
         token.ThrowIfCancellationRequested();
         return provider ??= new ProviderConnection(payments, Options.Cloud.NetworkProxy());
     }
@@ -124,10 +126,10 @@ internal sealed partial class Desktop
             await Control.WaitAsync(job, true);
             if (!allowed()) throw new StaleView();
             var step = new Operation(new("AERIS", "cost"), Effect.Write, request.TaskId.ToString(),
-                Guid.NewGuid().ToString(), $"Один запрос к {request.ModelId}",
-                $"Оценка до отправки {limit.Requested:0.#########} USD.", "");
+                Guid.NewGuid().ToString(), AppLocale.T($"Один запрос к {request.ModelId}", $"One request to {request.ModelId}"),
+                AppLocale.T($"Оценка до отправки {limit.Requested:0.#########} USD.", $"Pre-request estimate: {limit.Requested:0.#########} USD."), "");
             var consent = Review.Groups(job, [step]).Single();
-            if (!await Ask(job, consent, limit.Message + " Разрешить один запрос сверх лимита?") ||
+            if (!await Ask(job, consent, limit.Message + AppLocale.T(" Разрешить один запрос сверх лимита?", " Allow one request over the limit?")) ||
                 !consent.Consume(job, step)) throw new Declined();
             token.ThrowIfCancellationRequested();
             if (!allowed()) throw new StaleView();

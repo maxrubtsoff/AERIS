@@ -8,6 +8,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Shapes;
 using Aeris.Cloud;
+using Aeris.Core;
 using Microsoft.Win32;
 
 namespace Aeris.UI;
@@ -55,10 +56,14 @@ public partial class Preferences
     static bool IsAutoChatGptProfile(string name, ModelProfile? profile) =>
         profile?.UseChatGptOAuth == true && name.StartsWith(ConfigPreset.ChatGptPrefix, StringComparison.Ordinal);
 
+    static string SameModelLabel => AppLocale.T("Та же модель", "Same model");
+    static string NoneLabel => AppLocale.T("Нет", "None");
+
     void ModelsPage()
     {
-        Page("Модели и сеть");
-        Index("Модели и сеть", "модели сеть прокси ключи роли мозг глаза речь stt размышления reasoning effort chatgpt подписка вход oauth openai openrouter anthropic claude deepseek ollama резерв");
+        var pageName = AppLocale.T("Модели и сеть", "Models & Network");
+        Page(pageName);
+        Index(pageName, "модели сеть прокси ключи роли мозг глаза речь stt размышления reasoning effort chatgpt подписка вход oauth openai openrouter anthropic claude deepseek ollama резерв models network proxy keys roles brain eyes speech voice fallback");
 
         var cloud = MigrateLegacyChatGptNames(edit.Cloud);
         if (!cloud.Profiles.ContainsValue(OpenRouter.Qwen4) && !cloud.Profiles.ContainsKey("Qwen4 · OpenRouter"))
@@ -83,8 +88,8 @@ public partial class Preferences
         foreach (var m in Models.Planners)
             plannerModels.Add(new PlannerRef(m));
 
-        eyesChoices = new ObservableCollection<object>(["Та же модель", .. plannerModels.Cast<object>()]);
-        fallbackChoices = new ObservableCollection<object>(["Нет", .. plannerModels.Cast<object>()]);
+        eyesChoices = new ObservableCollection<object>([SameModelLabel, .. plannerModels.Cast<object>()]);
+        fallbackChoices = new ObservableCollection<object>([NoneLabel, .. plannerModels.Cast<object>()]);
 
         void SyncChatGptModelsIntoRoles(IReadOnlyList<string> modelIds, string? selectBrainId = null, string? selectEyesId = null)
         {
@@ -154,46 +159,59 @@ public partial class Preferences
             }
             else
             {
-                eyesCombo.SelectedItem = "Та же модель";
+                eyesCombo.SelectedItem = SameModelLabel;
             }
         }
 
-        Card("Модели", () =>
+        Card(AppLocale.T("Модели", "Models"), () =>
         {
             primaryCombo = new ComboBox { Width = 265, ItemsSource = plannerModels, SelectedItem = cloud.Primary };
             if (primaryCombo.SelectedItem == null && plannerModels.Count > 0) primaryCombo.SelectedItem = plannerModels[0];
-            AutomationProperties.SetName(primaryCombo, "Мозг");
-            Row("Мозг", primaryCombo);
+            var brainLabel = AppLocale.T("Мозг", "Brain");
+            AutomationProperties.SetName(primaryCombo, brainLabel);
+            Row(brainLabel, primaryCombo);
 
             eyesCombo = new ComboBox
             {
                 Width = 265,
                 ItemsSource = eyesChoices,
-                SelectedItem = cloud.Eyes is { } e && eyesChoices.Contains(e) ? e : "Та же модель"
+                SelectedItem = cloud.Eyes is { } e && eyesChoices.Contains(e) ? e : SameModelLabel
             };
-            AutomationProperties.SetName(eyesCombo, "Глаза");
-            Row("Глаза", eyesCombo);
+            var eyesLabel = AppLocale.T("Глаза", "Eyes");
+            AutomationProperties.SetName(eyesCombo, eyesLabel);
+            Row(eyesLabel, eyesCombo);
 
             string[] effortValues = ["none", "low", "medium", "high"];
-            string[] effortLabels = ["Без размышлений (none)", "Лёгкий (low)", "Средний (medium)", "Высокий (high)"];
+            string[] effortLabels =
+            [
+                AppLocale.T("Без размышлений (none)", "None (fastest)"),
+                AppLocale.T("Лёгкий (low)", "Low"),
+                AppLocale.T("Средний (medium)", "Medium"),
+                AppLocale.T("Высокий (high)", "High")
+            ];
             var effortCombo = new ComboBox
             {
                 Width = 265,
                 ItemsSource = effortLabels,
                 SelectedIndex = Math.Max(0, Array.IndexOf(effortValues, cloud.EffectiveReasoningEffort))
             };
-            AutomationProperties.SetName(effortCombo, "Уровень размышлений");
-            Row("Размышления", effortCombo);
+            AutomationProperties.SetName(effortCombo, AppLocale.T("Уровень размышлений", "Reasoning effort"));
+            Row(AppLocale.T("Размышления", "Reasoning"), effortCombo);
 
             var effSpeech = cloud.EffectiveSpeech;
             var speechCombo = new ComboBox
             {
                 Width = 265,
-                ItemsSource = new[] { "Локально (Whisper)", "Inworld · OpenRouter", "Свой STT (OpenAI / Groq / Local)" },
+                ItemsSource = new[]
+                {
+                    AppLocale.T("Локально (Whisper)", "Local (Whisper)"),
+                    "Inworld · OpenRouter",
+                    AppLocale.T("Свой STT (OpenAI / Groq / Local)", "Custom STT (OpenAI / Groq / Local)")
+                },
                 SelectedIndex = (int)effSpeech.Provider
             };
-            AutomationProperties.SetName(speechCombo, "Распознавание речи");
-            Row("Речь", speechCombo);
+            AutomationProperties.SetName(speechCombo, AppLocale.T("Распознавание речи", "Speech recognition"));
+            Row(AppLocale.T("Речь", "Speech"), speechCombo);
 
             var customSttHost = new StackPanel
             {
@@ -207,9 +225,9 @@ public partial class Preferences
 
             var prev = content;
             content = customSttHost;
-            var sttUrl = Field("URL STT", effSpeech.Url ?? "https://api.openai.com/v1/audio/transcriptions", null, 280);
-            var sttModel = Field("Модель STT", effSpeech.ModelId ?? "gpt-4o-mini-transcribe", null, 220);
-            if (!desktop.Isolated) ProfileKey(sttUrl, "Ключ STT");
+            var sttUrl = Field(AppLocale.T("URL STT", "STT URL"), effSpeech.Url ?? "https://api.openai.com/v1/audio/transcriptions", null, 280);
+            var sttModel = Field(AppLocale.T("Модель STT", "STT Model"), effSpeech.ModelId ?? "gpt-4o-mini-transcribe", null, 220);
+            if (!desktop.Isolated) ProfileKey(sttUrl, AppLocale.T("Ключ STT", "STT API Key"));
             content = prev;
 
             apply.Add(() =>
@@ -277,16 +295,17 @@ public partial class Preferences
             var signInBtn = new Button
             {
                 Style = (Style)FindResource("PrimaryButton"),
-                Content = "Войти через ChatGPT",
+                Content = AppLocale.T("Войти через ChatGPT", "Sign in with ChatGPT"),
                 Padding = new(14, 7, 14, 7)
             };
+            var refreshTip = AppLocale.T("Обновить список моделей подписки", "Refresh subscription models");
             var refreshBtn = new Button
             {
                 Width = 34,
                 Height = 34,
                 Padding = new(0),
                 Margin = new(0, 0, 6, 0),
-                ToolTip = "Обновить список моделей подписки",
+                ToolTip = refreshTip,
                 Content = new System.Windows.Shapes.Path
                 {
                     Width = 14,
@@ -299,10 +318,10 @@ public partial class Preferences
                     Data = Geometry.Parse("M12,7 A5,5 0 1 1 10.5,3.4 M10.5,1.2 L10.5,3.8 L7.9,3.8")
                 }
             };
-            AutomationProperties.SetName(refreshBtn, "Обновить список моделей подписки");
+            AutomationProperties.SetName(refreshBtn, refreshTip);
             var signOutBtn = new Button
             {
-                Content = "Выйти",
+                Content = AppLocale.T("Выйти", "Sign out"),
                 Padding = new(13, 7, 13, 7)
             };
             actions.Children.Add(signInBtn);
@@ -315,7 +334,7 @@ public partial class Preferences
             var titleTexts = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
             titleTexts.Children.Add(new TextBlock
             {
-                Text = "Подписка ChatGPT",
+                Text = AppLocale.T("Подписка ChatGPT", "ChatGPT Subscription"),
                 FontSize = 14,
                 FontWeight = FontWeights.SemiBold,
                 Foreground = (Brush)FindResource("Ink")
@@ -350,7 +369,7 @@ public partial class Preferences
                     : (Brush)FindResource("Dim");
                 statusText.Text = connected
                     ? $"● {acc!.Email}"
-                    : "Лимит Plus/Pro без API-ключа";
+                    : AppLocale.T("Лимит Plus/Pro без API-ключа", "Use Plus/Pro plan without an API key");
                 signInBtn.Visibility = connected ? Visibility.Collapsed : Visibility.Visible;
                 refreshBtn.Visibility = connected ? Visibility.Visible : Visibility.Collapsed;
                 signOutBtn.Visibility = connected ? Visibility.Visible : Visibility.Collapsed;
@@ -387,7 +406,9 @@ public partial class Preferences
                             pickEyes = vision.Id;
                         }
                         syncModels(disc.Models.Select(m => m.Id).ToList(), pickBrain, pickEyes);
-                        SetDetail((prefixMessage != null ? prefixMessage + " · " : "") + $"Загружено моделей подписки: {disc.Models.Count}. Выберите их в блоке «Модели» выше.");
+                        SetDetail((prefixMessage != null ? prefixMessage + " · " : "") + AppLocale.T(
+                            $"Загружено моделей подписки: {disc.Models.Count}. Выберите их в блоке «Модели» выше.",
+                            $"Loaded {disc.Models.Count} subscription models. Select them in the Models card above."));
                     }
                     else
                     {
@@ -410,14 +431,14 @@ public partial class Preferences
             {
                 if (desktop.Isolated) return;
                 signInBtn.IsEnabled = false;
-                SetDetail("Открыл браузер — подтвердите вход в ChatGPT…");
+                SetDetail(AppLocale.T("Открыл браузер — подтвердите вход в ChatGPT…", "Browser opened — finish signing in to ChatGPT…"));
                 signInCts?.Cancel();
                 signInCts = new CancellationTokenSource();
                 try
                 {
                     var acc = await ChatGptOAuth.SignInAsync(edit.Cloud.NetworkProxy(), null, signInCts.Token);
                     RefreshUi();
-                    await FetchPlanModelsAsync(selectDefaults: true, prefixMessage: $"Вход выполнен ({acc.Email})");
+                    await FetchPlanModelsAsync(selectDefaults: true, prefixMessage: AppLocale.T($"Вход выполнен ({acc.Email})", $"Signed in ({acc.Email})"));
                 }
                 catch (Exception ex) when (ex is not OutOfMemoryException)
                 {
@@ -433,7 +454,7 @@ public partial class Preferences
                 if (!desktop.Isolated) ChatGptOAuth.SignOut();
                 RefreshUi();
                 syncModels([], null, null);
-                SetDetail("Аккаунт ChatGPT отключён.");
+                SetDetail(AppLocale.T("Аккаунт ChatGPT отключён.", "ChatGPT account disconnected."));
             };
         });
     }
@@ -444,8 +465,8 @@ public partial class Preferences
         {
             var dlg = new SaveFileDialog
             {
-                Title = "Сохранить настройки в файл (без ключей и паролей)",
-                Filter = "Настройки AERIS|*.json",
+                Title = AppLocale.T("Сохранить настройки в файл (без ключей и паролей)", "Export settings to file (no keys or passwords)"),
+                Filter = AppLocale.T("Настройки AERIS|*.json", "AERIS Settings|*.json"),
                 FileName = "aeris-settings.json"
             };
             if (dlg.ShowDialog(this) != true) return;
@@ -454,7 +475,7 @@ public partial class Preferences
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            Error.Text = "Не удалось сохранить файл настроек.";
+            Error.Text = AppLocale.T("Не удалось сохранить файл настроек.", "Failed to save settings file.");
         }
     }
 
@@ -464,8 +485,8 @@ public partial class Preferences
         {
             var dlg = new OpenFileDialog
             {
-                Title = "Загрузить настройки из файла",
-                Filter = "Настройки AERIS|*.json"
+                Title = AppLocale.T("Загрузить настройки из файла", "Import settings from file"),
+                Filter = AppLocale.T("Настройки AERIS|*.json", "AERIS Settings|*.json")
             };
             if (dlg.ShowDialog(this) != true) return;
             var json = File.ReadAllText(dlg.FileName);
@@ -481,7 +502,7 @@ public partial class Preferences
 
     void BuiltinKeysCard()
     {
-        Card("Ключи API", () =>
+        Card(AppLocale.T("Ключи API", "API Keys"), () =>
         {
             var pills = new WrapPanel { Margin = new(0, 0, 0, 8) };
             content.Children.Add(pills);
@@ -521,12 +542,12 @@ public partial class Preferences
             if (!desktop.Isolated)
             {
                 var provSelect = new ComboBox { ItemsSource = new[] { "OpenAI", "DeepSeek", "Mistral" }, SelectedIndex = 0, Width = 122 };
-                AutomationProperties.SetName(provSelect, "Провайдер ключа");
+                AutomationProperties.SetName(provSelect, AppLocale.T("Провайдер ключа", "API key provider"));
                 var keyBox = new PasswordBox { Width = 175, MaxLength = 512, Margin = new(6, 0, 0, 0) };
-                AutomationProperties.SetName(keyBox, "Ключ провайдера");
-                var saveBtn = new Button { Content = "Записать", Margin = new(6, 0, 0, 0) };
+                AutomationProperties.SetName(keyBox, AppLocale.T("Ключ провайдера", "Provider API key"));
+                var saveBtn = new Button { Content = AppLocale.T("Записать", "Save"), Margin = new(6, 0, 0, 0) };
                 var status = new TextBlock { FontSize = 12, Foreground = (Brush)FindResource("Dim"), Margin = new(0, 2, 0, 0) };
-                Row("Задать ключ", provSelect, keyBox, saveBtn);
+                Row(AppLocale.T("Задать ключ", "Set key"), provSelect, keyBox, saveBtn);
                 content.Children.Add(status);
                 saveBtn.Click += (_, _) =>
                 {
@@ -540,14 +561,14 @@ public partial class Preferences
 
     void ProxyCard()
     {
-        Card("Прокси", () =>
+        Card(AppLocale.T("Прокси", "Proxy"), () =>
         {
             ModelProxy? saved = null;
             bool unreadable = false;
             try { saved = ModelProxy.Read(edit.Cloud.ProtectedProxy); }
             catch (InvalidDataException ex) { unreadable = true; Hint(ex.Message); }
 
-            var enabled = Toggle("Использовать прокси для облака и речи", saved?.Enabled ?? unreadable, null);
+            var enabled = Toggle(AppLocale.T("Использовать прокси для облака и речи", "Use proxy for cloud models and speech"), saved?.Enabled ?? unreadable, null);
             var fieldsHost = new StackPanel
             {
                 Margin = new(0, 8, 0, 0),
@@ -561,16 +582,17 @@ public partial class Preferences
             content = fieldsHost;
 
             string[] schemes = ["http", "https", "socks5"];
-            var protocol = Select("Тип", ["HTTP", "HTTPS", "SOCKS5"],
+            var protocol = Select(AppLocale.T("Тип", "Protocol"), ["HTTP", "HTTPS", "SOCKS5"],
                 saved == null ? 0 : Array.IndexOf(schemes, saved.Scheme), null);
-            var host = Field("Сервер", saved?.Host ?? "", null);
-            var port = Field("Порт", saved?.Port.ToString() ?? "", null, 104);
-            var user = Field("Логин", saved?.User ?? "", null);
+            var host = Field(AppLocale.T("Сервер", "Host"), saved?.Host ?? "", null);
+            var port = Field(AppLocale.T("Порт", "Port"), saved?.Port.ToString() ?? "", null, 104);
+            var user = Field(AppLocale.T("Логин", "Username"), saved?.User ?? "", null);
             var secret = new PasswordBox { Width = 220, Password = saved?.Password ?? "" };
-            AutomationProperties.SetName(secret, "Пароль");
-            Row("Пароль", secret);
+            var passLabel = AppLocale.T("Пароль", "Password");
+            AutomationProperties.SetName(secret, passLabel);
+            Row(passLabel, secret);
 
-            var clear = new Button { Content = "Очистить прокси", HorizontalAlignment = HorizontalAlignment.Left, Margin = new(0, 6, 0, 0) };
+            var clear = new Button { Content = AppLocale.T("Очистить прокси", "Clear proxy"), HorizontalAlignment = HorizontalAlignment.Left, Margin = new(0, 6, 0, 0) };
             content.Children.Add(clear);
             clear.Click += (_, _) =>
             {
@@ -588,7 +610,7 @@ public partial class Preferences
                 if (on || host.Text.Trim().Length + port.Text.Trim().Length + user.Text.Length + secret.Password.Length > 0)
                 {
                     if (protocol.SelectedIndex < 0 || !int.TryParse(port.Text.Trim(), out int number))
-                        throw new FormatException("Проверьте тип и порт прокси.");
+                        throw new FormatException(AppLocale.T("Проверьте тип и порт прокси.", "Check proxy protocol and port."));
                     value = new ModelProxy(on, schemes[protocol.SelectedIndex], host.Text.Trim(),
                         number, user.Text, secret.Password).Protect();
                 }
@@ -599,22 +621,30 @@ public partial class Preferences
         });
     }
 
+    static string DisplayTemplateName(ProviderTemplate t) => t.Name switch
+    {
+        "Ollama (Локально)" => AppLocale.T("Ollama (Локально)", "Ollama (Local)"),
+        "LM Studio (Локально)" => AppLocale.T("LM Studio (Локально)", "LM Studio (Local)"),
+        "Свой сервер" => AppLocale.T("Свой сервер", "Custom server"),
+        _ => t.Name
+    };
+
     void CustomModelsCard(CloudSettings cloud, Action<Action<CloudSettings>> registerPresetHandler)
     {
-        Card("Свои подключения", () =>
+        Card(AppLocale.T("Свои подключения", "Custom Connections"), () =>
         {
             var templates = ProviderCatalog.BuiltInTemplates;
             var tplCombo = new ComboBox
             {
                 Width = 175,
-                ItemsSource = templates.Select(t => t.Name).ToArray(),
+                ItemsSource = templates.Select(DisplayTemplateName).ToArray(),
                 SelectedIndex = 1
             };
-            AutomationProperties.SetName(tplCombo, "Шаблон провайдера");
+            AutomationProperties.SetName(tplCombo, AppLocale.T("Шаблон провайдера", "Provider template"));
             var title = new TextBox { Width = 155, MaxLength = 60, Margin = new(6, 0, 0, 0) };
-            AutomationProperties.SetName(title, "Имя нового профиля");
-            var add = new Button { Content = "+ Добавить", Margin = new(6, 0, 0, 0) };
-            Row("Добавить", tplCombo, title, add);
+            AutomationProperties.SetName(title, AppLocale.T("Имя нового профиля", "New profile name"));
+            var add = new Button { Content = AppLocale.T("+ Добавить", "+ Add"), Margin = new(6, 0, 0, 0) };
+            Row(AppLocale.T("Добавить", "Add"), tplCombo, title, add);
 
             var list = new StackPanel { Margin = new(0, 6, 0, 0) };
             content.Children.Add(list);
@@ -627,16 +657,16 @@ public partial class Preferences
                 var body = new StackPanel { Margin = new(0, 8, 0, 0), Visibility = expanded ? Visibility.Visible : Visibility.Collapsed };
                 var toggleBtn = new Button
                 {
-                    Content = expanded ? "Скрыть" : "Настроить",
+                    Content = expanded ? AppLocale.T("Скрыть", "Hide") : AppLocale.T("Настроить", "Configure"),
                     Padding = new(10, 4, 10, 4),
                     Margin = new(0, 0, 6, 0)
                 };
-                var removeBtn = new Button { Content = "Убрать", Padding = new(10, 4, 10, 4) };
+                var removeBtn = new Button { Content = AppLocale.T("Убрать", "Remove"), Padding = new(10, 4, 10, 4) };
                 toggleBtn.Click += (_, _) =>
                 {
                     bool open = body.Visibility != Visibility.Visible;
                     body.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
-                    toggleBtn.Content = open ? "Скрыть" : "Настроить";
+                    toggleBtn.Content = open ? AppLocale.T("Скрыть", "Hide") : AppLocale.T("Настроить", "Configure");
                 };
 
                 var header = new DockPanel();
@@ -681,7 +711,7 @@ public partial class Preferences
                     if (Equals(primaryCombo.SelectedItem, key) || Equals(eyesCombo.SelectedItem, key) ||
                         fallbackCombos.Any(b => Equals(b.SelectedItem, key)))
                     {
-                        Error.Text = "Сначала уберите профиль из ролей и резерва.";
+                        Error.Text = AppLocale.T("Сначала уберите профиль из ролей и резерва.", "Remove this profile from active roles and fallbacks first.");
                         return;
                     }
                     Error.Text = "";
@@ -704,15 +734,16 @@ public partial class Preferences
                 string name = title.Text.Trim();
                 if (name.Length == 0)
                 {
-                    name = tpl.Name;
+                    var baseName = DisplayTemplateName(tpl);
+                    name = baseName;
                     int suffix = 2;
                     while (plannerModels.Any(m => m.ToString().Equals(name, StringComparison.OrdinalIgnoreCase)))
-                        name = $"{tpl.Name} {suffix++}";
+                        name = $"{baseName} {suffix++}";
                 }
-                if (name == "Нет" || name == "Та же модель" ||
+                if (name is "Нет" or "None" or "Та же модель" or "Same model" ||
                     plannerModels.Any(m => m.ToString().Equals(name, StringComparison.OrdinalIgnoreCase)))
                 {
-                    Error.Text = "Укажите новое имя профиля.";
+                    Error.Text = AppLocale.T("Укажите новое имя профиля.", "Enter a unique profile name.");
                     return;
                 }
                 Error.Text = "";
@@ -750,21 +781,21 @@ public partial class Preferences
                     }
                 }
                 primaryCombo.SelectedItem = nextCloud.Primary;
-                eyesCombo.SelectedItem = nextCloud.Eyes is { } er ? er : "Та же модель";
+                eyesCombo.SelectedItem = nextCloud.Eyes is { } er ? er : SameModelLabel;
                 Error.Text = "";
             });
 
             apply.Add(() =>
             {
                 if (primaryCombo.SelectedItem is not PlannerRef selected)
-                    throw new FormatException("Выберите модель для роли «Мозг».");
+                    throw new FormatException(AppLocale.T("Выберите модель для роли «Мозг».", "Select a model for the Brain role."));
                 PlannerRef? selectedEyes = eyesCombo.SelectedItem is PlannerRef er ? er : null;
                 var fallbacks = fallbackCombos.Select(b => b.SelectedItem).OfType<PlannerRef>().ToList();
                 var profiles = new Dictionary<string, ModelProfile>();
                 foreach (var (name, read) in editors)
                 {
                     try { profiles.Add(name, read()); }
-                    catch (FormatException ex) { throw new FormatException($"Профиль «{name}»: {ex.Message}"); }
+                    catch (FormatException ex) { throw new FormatException(AppLocale.T($"Профиль «{name}»: {ex.Message}", $"Profile \"{name}\": {ex.Message}")); }
                 }
 
                 // Materialize any selected ChatGPT subscription model directly from its clean "ChatGPT · <id>" name.
@@ -796,9 +827,9 @@ public partial class Preferences
 
     void FallbacksCard()
     {
-        Card("Резервная модель", () =>
+        Card(AppLocale.T("Резервная модель", "Fallback Models"), () =>
         {
-            Hint("Подхватит, если основная временно недоступна.");
+            Hint(AppLocale.T("Подхватит, если основная временно недоступна.", "Takes over automatically if the primary model is unavailable."));
             var cloud = edit.Cloud;
             for (int i = 0; i < Math.Max(2, cloud.Fallbacks.Count); i++)
             {
@@ -806,9 +837,9 @@ public partial class Preferences
                 {
                     Width = 265,
                     ItemsSource = fallbackChoices,
-                    SelectedItem = i < cloud.Fallbacks.Count && fallbackChoices.Contains(cloud.Fallbacks[i]) ? cloud.Fallbacks[i] : "Нет"
+                    SelectedItem = i < cloud.Fallbacks.Count && fallbackChoices.Contains(cloud.Fallbacks[i]) ? cloud.Fallbacks[i] : NoneLabel
                 };
-                Row($"Резерв {i + 1}", box);
+                Row(AppLocale.T($"Резерв {i + 1}", $"Fallback {i + 1}"), box);
                 fallbackCombos.Add(box);
             }
         });
@@ -816,24 +847,24 @@ public partial class Preferences
 
     (TextBox Input, TextBox Output) RateFields(ModelProfile? profile)
     {
-        Hint("USD за 1M токенов (0 для локального сервера).");
-        return (Field("Цена входа", profile?.InputUsd.ToString(CultureInfo.InvariantCulture) ?? "", null, 108),
-            Field("Цена выхода", profile?.OutputUsd.ToString(CultureInfo.InvariantCulture) ?? "", null, 108));
+        Hint(AppLocale.T("USD за 1M токенов (0 для локального сервера).", "USD per 1M tokens (0 for local servers)."));
+        return (Field(AppLocale.T("Цена входа", "Input price"), profile?.InputUsd.ToString(CultureInfo.InvariantCulture) ?? "", null, 108),
+            Field(AppLocale.T("Цена выхода", "Output price"), profile?.OutputUsd.ToString(CultureInfo.InvariantCulture) ?? "", null, 108));
     }
 
     static decimal Rate(TextBox field) =>
         decimal.TryParse(field.Text.Trim().Replace(',', '.'), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture,
-            out var rate) ? rate : throw new FormatException("Введите цены входа и выхода.");
+            out var rate) ? rate : throw new FormatException(AppLocale.T("Введите цены входа и выхода.", "Enter input and output prices."));
 
     Func<ModelProfile> ProfileEditor(ModelProfile? profile)
     {
         var protocols = Adapters.Planners.Keys.ToArray();
-        var api = Select("Формат API", protocols.Select(p => Adapters.Planners[p]).ToArray(),
+        var api = Select(AppLocale.T("Формат API", "API format"), protocols.Select(p => Adapters.Planners[p]).ToArray(),
             profile == null ? 0 : Math.Max(0, Array.IndexOf(protocols, profile.Api)), null);
         var address = Field("URL", profile?.Url ?? "", null, 280);
-        var id = Field("ID модели", profile?.Id ?? "", null, 240);
-        var vision = Toggle("Поддерживает изображения", profile?.Vision == true, null);
-        var json = Toggle("Режим json_object", profile?.JsonMode == true, null);
+        var id = Field(AppLocale.T("ID модели", "Model ID"), profile?.Id ?? "", null, 240);
+        var vision = Toggle(AppLocale.T("Поддерживает изображения", "Supports vision (images)"), profile?.Vision == true, null);
+        var json = Toggle(AppLocale.T("Режим json_object", "json_object mode"), profile?.JsonMode == true, null);
         var rates = RateFields(profile);
         string? serviceTier = profile?.ServiceTier;
         bool useChatGptOAuth = profile?.UseChatGptOAuth == true;
@@ -841,12 +872,12 @@ public partial class Preferences
         if (!desktop.Isolated)
         {
             PasswordBox? keyBox = null;
-            if (useChatGptOAuth) Hint("Авторизация через подписку ChatGPT (OAuth).");
-            else keyBox = ProfileKey(address, "Ключ API");
-            var fetchBtn = new Button { Content = "Проверить и загрузить модели", HorizontalAlignment = HorizontalAlignment.Left, Margin = new(0, 4, 0, 4) };
+            if (useChatGptOAuth) Hint(AppLocale.T("Авторизация через подписку ChatGPT (OAuth).", "Authenticated via ChatGPT subscription (OAuth)."));
+            else keyBox = ProfileKey(address, AppLocale.T("Ключ API", "API Key"));
+            var fetchBtn = new Button { Content = AppLocale.T("Проверить и загрузить модели", "Test & load models"), HorizontalAlignment = HorizontalAlignment.Left, Margin = new(0, 4, 0, 4) };
             var fetchStatus = new TextBlock { FontSize = 12, Foreground = (Brush)FindResource("Dim"), TextWrapping = TextWrapping.Wrap, Margin = new(0, 0, 0, 6) };
             var pickedCombo = new ComboBox { Width = 280, Visibility = Visibility.Collapsed, Margin = new(0, 0, 0, 6) };
-            AutomationProperties.SetName(pickedCombo, "Найденные модели");
+            AutomationProperties.SetName(pickedCombo, AppLocale.T("Найденные модели", "Discovered models"));
             content.Children.Add(fetchBtn);
             content.Children.Add(fetchStatus);
             content.Children.Add(pickedCombo);
@@ -855,7 +886,7 @@ public partial class Preferences
             fetchBtn.Click += async (_, _) =>
             {
                 fetchBtn.IsEnabled = false;
-                fetchStatus.Text = "Проверяю подключение…";
+                fetchStatus.Text = AppLocale.T("Проверяю подключение…", "Testing connection…");
                 try
                 {
                     var uri = ModelProfile.ParseEndpoint(address.Text.Trim());
@@ -901,7 +932,7 @@ public partial class Preferences
     {
         var entry = new PasswordBox { Width = 148, MaxLength = 512 };
         AutomationProperties.SetName(entry, caption);
-        var save = new Button { Content = "Записать", Margin = new(6, 0, 0, 0) };
+        var save = new Button { Content = AppLocale.T("Записать", "Save"), Margin = new(6, 0, 0, 0) };
         Row(caption, entry, save);
         var status = new TextBlock { FontSize = 12, Foreground = (Brush)FindResource("Dim"), Margin = new(0, 2, 0, 6) };
         content.Children.Add(status);
@@ -909,8 +940,13 @@ public partial class Preferences
         void Refresh()
         {
             entry.Clear();
-            try { status.Text = File.Exists(KeyPath()) ? "● Ключ записан" : "○ Ключ не задан"; }
-            catch (FormatException) { status.Text = "Сначала укажите URL."; }
+            try
+            {
+                status.Text = File.Exists(KeyPath())
+                    ? AppLocale.T("● Ключ записан", "● Key saved")
+                    : AppLocale.T("○ Ключ не задан", "○ Key not set");
+            }
+            catch (FormatException) { status.Text = AppLocale.T("Сначала укажите URL.", "Enter a URL first."); }
         }
         Refresh();
         address.TextChanged += (_, _) => Refresh();
@@ -926,7 +962,7 @@ public partial class Preferences
     {
         using var secret = entry.SecurePassword;
         entry.Clear();
-        if (secret.Length == 0) return "Введите ключ.";
+        if (secret.Length == 0) return AppLocale.T("Введите ключ.", "Enter an API key.");
         var key = new byte[secret.Length];
         var source = Marshal.SecureStringToBSTR(secret);
         try
@@ -934,15 +970,15 @@ public partial class Preferences
             for (int i = 0; i < key.Length; i++)
             {
                 int c = Marshal.ReadInt16(source, i * 2);
-                if (c is < 33 or > 126) return "Только ASCII без пробелов.";
+                if (c is < 33 or > 126) return AppLocale.T("Только ASCII без пробелов.", "ASCII characters without spaces only.");
                 key[i] = (byte)c;
             }
             LocalFile.Save(targetPath, ProtectedData.Protect(key, null, DataProtectionScope.CurrentUser));
-            return "● Ключ записан";
+            return AppLocale.T("● Ключ записан", "● Key saved");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or CryptographicException)
         {
-            return "Не удалось записать ключ.";
+            return AppLocale.T("Не удалось записать ключ.", "Failed to save key.");
         }
         finally
         {
@@ -953,13 +989,20 @@ public partial class Preferences
 
     void SpendingPage()
     {
-        Card("Расходы и лимиты", () =>
+        Card(AppLocale.T("Расходы и лимиты", "Spending & Limits"), () =>
         {
-            var periods = new[] { "Сеанс", "Сегодня", "Неделя", "Месяц", "Прошлая задача" };
-            var period = Select("Период", periods, 1, null);
+            var periods = new[]
+            {
+                AppLocale.T("Сеанс", "Session"),
+                AppLocale.T("Сегодня", "Today"),
+                AppLocale.T("Неделя", "Week"),
+                AppLocale.T("Месяц", "Month"),
+                AppLocale.T("Прошлая задача", "Last task")
+            };
+            var period = Select(AppLocale.T("Период", "Period"), periods, 1, null);
             var report = new TextBlock
             {
-                Text = "Нет данных",
+                Text = AppLocale.T("Нет данных", "No data"),
                 FontSize = 13,
                 Foreground = (Brush)FindResource("Dim"),
                 TextWrapping = TextWrapping.Wrap,
@@ -968,8 +1011,8 @@ public partial class Preferences
             content.Children.Add(report);
 
             var actions = new WrapPanel { Margin = new(0, 0, 0, 8) };
-            var refresh = new Button { Content = "Обновить", Margin = new(0, 0, 8, 0) };
-            var balance = new Button { Content = "Баланс DeepSeek" };
+            var refresh = new Button { Content = AppLocale.T("Обновить", "Refresh"), Margin = new(0, 0, 8, 0) };
+            var balance = new Button { Content = AppLocale.T("Баланс DeepSeek", "DeepSeek Balance") };
             var amount = new TextBlock { FontSize = 12.5, Foreground = (Brush)FindResource("Accent"), VerticalAlignment = VerticalAlignment.Center, Margin = new(10, 0, 0, 0) };
             actions.Children.Add(refresh);
             actions.Children.Add(balance);
@@ -987,15 +1030,17 @@ public partial class Preferences
                     if (id != sequence) return;
                     var text = Desktop.Total(totals);
                     if (totals.PerHour is { } cost && totals.Held == 0)
-                        text += $"  ·  ≈ ${cost:0.####}/ч";
+                        text += AppLocale.T($"  ·  ≈ ${cost:0.####}/ч", $"  ·  ≈ ${cost:0.####}/hr");
                     foreach (var row in totals.Items)
                     {
-                        text += $"\n{row.Label} · {row.Calls} запр. · ${row.Estimated:0.####}";
-                        if (row.Held > 0) text += $" (резерв ${row.Held:0.####})";
+                        text += AppLocale.T(
+                            $"\n{row.Label} · {row.Calls} запр. · ${row.Estimated:0.####}",
+                            $"\n{row.Label} · {row.Calls} calls · ${row.Estimated:0.####}");
+                        if (row.Held > 0) text += AppLocale.T($" (резерв ${row.Held:0.####})", $" (held ${row.Held:0.####})");
                     }
                     report.Text = text;
                 }
-                catch { if (id == sequence) report.Text = "Не удалось прочитать журнал расходов."; }
+                catch { if (id == sequence) report.Text = AppLocale.T("Не удалось прочитать журнал расходов.", "Failed to read spending log."); }
             }
             report.Loaded += (_, _) => Update();
             period.SelectionChanged += (_, _) => Update();
@@ -1007,7 +1052,7 @@ public partial class Preferences
                 balance.IsEnabled = true;
             };
 
-            Group("Лимиты, USD");
+            Group(AppLocale.T("Лимиты, USD", "Limits (USD)"));
             void Limit(string name, decimal? value, Action<decimal?> save)
             {
                 Field(name, value?.ToString() ?? "", s =>
@@ -1015,13 +1060,13 @@ public partial class Preferences
                     if (s.Length == 0) { save(null); return; }
                     if (!decimal.TryParse(s.Replace(',', '.'), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture,
                             out var number) || number is < .000001m or > 100000m)
-                        throw new FormatException("Сумма от 0.000001 до 100000 USD или пусто.");
+                        throw new FormatException(AppLocale.T("Сумма от 0.000001 до 100000 USD или пусто.", "Amount must be between 0.000001 and 100000 USD, or blank."));
                     save(number);
                 }, 120);
             }
-            Limit("На сеанс", edit.Limits.Session, n => edit.Limits = edit.Limits with { Session = n });
-            Limit("На день", edit.Limits.Day, n => edit.Limits = edit.Limits with { Day = n });
-            Limit("На месяц", edit.Limits.Month, n => edit.Limits = edit.Limits with { Month = n });
+            Limit(AppLocale.T("На сеанс", "Per session"), edit.Limits.Session, n => edit.Limits = edit.Limits with { Session = n });
+            Limit(AppLocale.T("На день", "Per day"), edit.Limits.Day, n => edit.Limits = edit.Limits with { Day = n });
+            Limit(AppLocale.T("На месяц", "Per month"), edit.Limits.Month, n => edit.Limits = edit.Limits with { Month = n });
         });
     }
 }

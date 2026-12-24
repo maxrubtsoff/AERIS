@@ -98,30 +98,32 @@ public static class ProviderCatalog
             {
                 string reason = (int)resp.StatusCode switch
                 {
-                    401 => "Ключ отклонён (401).",
-                    403 => "Доступ запрещён (403).",
-                    404 => "Список моделей недоступен по адресу /models (404), но ID можно ввести вручную.",
-                    _ => $"Ошибка сервера ({(int)resp.StatusCode})."
+                    401 => CloudLocale.T("Ключ отклонён (401).", "API key rejected (401)."),
+                    403 => CloudLocale.T("Доступ запрещён (403).", "Access forbidden (403)."),
+                    404 => CloudLocale.T(
+                        "Список моделей недоступен по адресу /models (404), но ID можно ввести вручную.",
+                        "Model list unavailable at /models (404), but you can enter the model ID manually."),
+                    _ => CloudLocale.T($"Ошибка сервера ({(int)resp.StatusCode}).", $"Server error ({(int)resp.StatusCode}).")
                 };
                 return new(false, reason, []);
             }
             var body = await resp.Content.ReadAsStringAsync(token).ConfigureAwait(false);
             var parsed = ParseModelsPayload(body);
             return new(true, parsed.Count > 0
-                ? $"Подключено · найдено моделей: {parsed.Count}"
-                : "Подключено, но список моделей пуст — укажите ID вручную.", parsed);
+                ? CloudLocale.T($"Подключено · найдено моделей: {parsed.Count}", $"Connected · models found: {parsed.Count}")
+                : CloudLocale.T("Подключено, но список моделей пуст — укажите ID вручную.", "Connected, but the model list is empty — enter the model ID manually."), parsed);
         }
         catch (OperationCanceledException) when (!token.IsCancellationRequested)
         {
-            return new(false, "Таймаут подключения к серверу.", []);
+            return new(false, CloudLocale.T("Таймаут подключения к серверу.", "Connection timed out."), []);
         }
         catch (HttpRequestException ex)
         {
-            return new(false, "Нет связи с сервером: " + ex.Message, []);
+            return new(false, CloudLocale.T("Нет связи с сервером: ", "Connection failed: ") + ex.Message, []);
         }
         catch (JsonException)
         {
-            return new(false, "Сервер ответил не в формате JSON.", []);
+            return new(false, CloudLocale.T("Сервер ответил не в формате JSON.", "Server returned non-JSON response."), []);
         }
     }
 

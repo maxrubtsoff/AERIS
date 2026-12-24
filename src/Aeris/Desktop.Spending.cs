@@ -48,11 +48,13 @@ internal sealed partial class Desktop
 
     internal static string Total(Statement report)
     {
-        if (report.Requests == 0) return "Запросов не было.";
-        string text = report.Estimate == 0 && report.Held > 0 ? "Стоимость неизвестна."
-            : $"По оценке {report.Estimate:0.#########} USD.";
-        if (report.Held > 0) text += $" Дополнительно в резерве {report.Held:0.#########} USD.";
-        return text + $" Запросов — {report.Requests}.";
+        if (report.Requests == 0) return AppLocale.T("Запросов не было.", "No requests yet.");
+        string text = report.Estimate == 0 && report.Held > 0
+            ? AppLocale.T("Стоимость неизвестна.", "Cost unknown.")
+            : AppLocale.T($"По оценке {report.Estimate:0.#########} USD.", $"Estimated {report.Estimate:0.#########} USD.");
+        if (report.Held > 0)
+            text += AppLocale.T($" Дополнительно в резерве {report.Held:0.#########} USD.", $" Additionally held: {report.Held:0.#########} USD.");
+        return text + AppLocale.T($" Запросов — {report.Requests}.", $" Requests: {report.Requests}.");
     }
 
     internal static string SpokenTotal(Statement report)
@@ -90,18 +92,20 @@ internal sealed partial class Desktop
                 {
                     List<string> reached = [];
                     foreach (var (period, limit, label) in new[] {
-                        (Period.Session, limits.Session, "сеанс"), (Period.Day, limits.Day, "день"),
-                        (Period.Month, limits.Month, "месяц") })
+                        (Period.Session, limits.Session, AppLocale.T("сеанс", "session")),
+                        (Period.Day, limits.Day, AppLocale.T("день", "day")),
+                        (Period.Month, limits.Month, AppLocale.T("месяц", "month")) })
                     {
                         if (limit == null) continue;
                         var totals = Book.Read(period, session);
                         if (totals.Estimate + totals.Held >= limit) reached.Add(label);
                     }
-                    return reached.Count == 0 ? "" : $"Исчерпан лимит на {string.Join(", ", reached)} с учётом резервов. " +
-                        "Новые запросы потребуют согласия.";
+                    return reached.Count == 0 ? "" : AppLocale.T(
+                        $"Исчерпан лимит на {string.Join(", ", reached)} с учётом резервов. Новые запросы потребуют согласия.",
+                        $"Spending limit reached for {string.Join(", ", reached)} (including held). New requests require approval.");
                 });
             }
-            catch { status = "Не удалось проверить лимиты расходов."; }
+            catch { status = AppLocale.T("Не удалось проверить лимиты расходов.", "Failed to check spending limits."); }
         }
         if (closed || session != SessionId || version != budgetRevision) return;
         Panel.BudgetStatus.Text = status;
@@ -111,15 +115,16 @@ internal sealed partial class Desktop
     async Task<Report> CostReport(Period period)
     {
         try { return new Report(Total(await StatementAsync(period))) { LocalOnly = true }; }
-        catch { return new("Не удалось проверить журнал расходов."); }
+        catch { return new(AppLocale.T("Не удалось проверить журнал расходов.", "Failed to read spending log.")); }
     }
 
     internal Func<CancellationToken, Task<IReadOnlyList<Balance>>>? SimulatedBalance { get; set; }
     internal async Task<string> BalanceAsync()
     {
         if (!Options.Cloud.Order.Contains(Model.Flash) || !Options.Cloud.Enabled)
-            return "Для запроса баланса сначала разрешите DeepSeek и сохраните настройки.";
-        if (isolated ? SimulatedBalance == null : !Credentials.Installed(Model.Flash)) return "Баланс недоступен.";
+            return AppLocale.T("Для запроса баланса сначала разрешите DeepSeek и сохраните настройки.", "Enable DeepSeek and save settings before checking balance.");
+        if (isolated ? SimulatedBalance == null : !Credentials.Installed(Model.Flash))
+            return AppLocale.T("Баланс недоступен.", "Balance unavailable.");
         using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         try
         {
@@ -132,10 +137,10 @@ internal sealed partial class Desktop
                     using var connection = new ProviderConnection(Book, Options.Cloud.NetworkProxy());
                     result = await connection.DeepSeekBalance(limit.Token);
                 }
-                return result.Count == 0 ? "Баланс недоступен." :
+                return result.Count == 0 ? AppLocale.T("Баланс недоступен.", "Balance unavailable.") :
                     "DeepSeek · " + string.Join(" · ", result.Select(b => $"{b.Amount} {b.Currency}"));
             });
         }
-        catch { return "Баланс недоступен."; }
+        catch { return AppLocale.T("Баланс недоступен.", "Balance unavailable."); }
     }
 }

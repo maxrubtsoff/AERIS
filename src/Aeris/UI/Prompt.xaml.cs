@@ -13,6 +13,7 @@ public partial class Prompt : Window
     internal Prompt()
     {
         InitializeComponent();
+        ApplyLocalization();
         SourceInitialized += (_, _) => this.Overlay(true);
         // Only explicit buttons (enrolment, recovery, verification) may take a mouse click.
         Surface.LayoutUpdated += (_, _) =>
@@ -24,6 +25,13 @@ public partial class Prompt : Window
             this.PassClicks(!interactive);
         };
         Closing += (_, e) => { if (!Exiting) { e.Cancel = true; Hide(); } };
+    }
+
+    internal void ApplyLocalization()
+    {
+        Title = AppLocale.T("AERIS • Надпись", "AERIS • Overlay");
+        NetworkStatus.Text = AppLocale.T("Нет сети. Доступны локальные действия.", "Offline. Local actions remain available.");
+        FirstVoice.Content = AppLocale.T("Добавить голос", "Add voice");
     }
 
     internal void Present(AnnotationStyle style, Display screen)

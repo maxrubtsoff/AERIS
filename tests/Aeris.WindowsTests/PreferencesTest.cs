@@ -334,7 +334,52 @@ internal static partial class Program
             Assert(reloadedBrain.SelectedItem is PlannerRef rpr && rpr.Kind == Model.Flash, "reloaded primary not reflected in UI");
             view3.Cancel.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
 
-            Console.WriteLine($"Settings S1 PASS: 3 clean pages, 0 Expanders, {totalToggles} toggles, {totalCombos} combos");
+            // Test UI localization switching (RU -> EN -> Auto) and Whisper language setting
+            host.Settings();
+            var viewLang = host.PreferencesWindow!;
+            viewLang.Navigate("Основное");
+            viewLang.UpdateLayout();
+            var uiLangCombo = Under<ComboBox>(viewLang.Body).Single(c => AutomationProperties.GetName(c) == "Язык интерфейса");
+            var whisperLangCombo = Under<ComboBox>(viewLang.Body).Single(c => AutomationProperties.GetName(c) == "Язык Whisper");
+            Assert(uiLangCombo.Items.Count == 3 && whisperLangCombo.Items.Count >= 4, "language combos item count");
+            uiLangCombo.SelectedIndex = 2; // English
+            whisperLangCombo.SelectedIndex = 1; // Auto-detect spoken language
+            viewLang.Save.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert(host.PreferencesWindow == null, "language save failed: " + viewLang.Error.Text);
+            Assert(AppLocale.IsEnglish && host.Options.Language == AppLocale.English &&
+                   host.Options.Voice.Language == AppLocale.Detect &&
+                   host.Options.ResolvedSpeechLanguage == null &&
+                   host.Options.Commands[LocalCommand.Stop] == "Stop",
+                $"English switch mismatch: lang={host.Options.Language}, voiceLang={host.Options.Voice.Language}, stop={host.Options.Commands[LocalCommand.Stop]}");
+
+            // Reopen Preferences in English and verify translated pages, search, and zero layout clipping
+            host.Settings();
+            var viewEn = host.PreferencesWindow!;
+            await Until(() => viewEn.IsVisible, "EN preferences visible");
+            await Task.Delay(80);
+            viewEn.UpdateLayout();
+            Assert(viewEn.Title == "AERIS • Settings" && viewEn.Save.Content?.ToString() == "Save", "EN chrome labels");
+            viewEn.SearchBox.Text = "proxy";
+            await Task.Delay(25);
+            Assert(viewEn.Heading.Text == "Models & Network", $"EN search 'proxy' went to {viewEn.Heading.Text}");
+            viewEn.Navigate("General");
+            viewEn.UpdateLayout();
+            foreach (var input in Under<FrameworkElement>(viewEn.Body).Where(c => c is Button or CheckBox or ComboBox or TextBox))
+            {
+                if (!input.IsVisible) continue;
+                var x = input.TranslatePoint(new(), viewEn.Body).X;
+                Assert(x >= -2 && x + input.ActualWidth <= viewEn.Body.ActualWidth + 2,
+                    $"EN clipped control: x={x:F1}, w={input.ActualWidth:F1}, body={viewEn.Body.ActualWidth:F1}");
+            }
+            // Restore Auto UI + Auto Whisper language
+            Under<ComboBox>(viewEn.Body).Single(c => AutomationProperties.GetName(c) == "Interface language").SelectedIndex = 0;
+            Under<ComboBox>(viewEn.Body).Single(c => AutomationProperties.GetName(c) == "Whisper language").SelectedIndex = 0;
+            viewEn.Save.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert(host.PreferencesWindow == null && host.Options.Language == AppLocale.Auto &&
+                   host.Options.Voice.Language == AppLocale.Auto,
+                "restore Auto language failed");
+
+            Console.WriteLine($"Settings S1 PASS: 3 clean pages, 0 Expanders, {totalToggles} toggles, {totalCombos} combos, RU/EN localization + Whisper language");
 
             // 3. Test OS primitives (WebFetcher HTML->text & mismatch warning, InstalledPrograms catalog, SystemDevices read)
             Assert(WebFetcher.HtmlToText("<html><script>evil()</script><body><h1>Привет</h1> <p>Мир &amp; Тест</p></body></html>") == "Привет Мир & Тест",

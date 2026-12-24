@@ -148,7 +148,7 @@ internal sealed partial class Desktop
         // Never add a second, possibly unlabelled OCR reading of a field already masked by UI Automation.
         if (labels.Count == 0 && Workspace.Allows(window, false, Tool.Input))
         {
-            var ocr = await Ocr(job, window, "ru-RU");
+            var ocr = await Ocr(job, window, AppLocale.OcrLanguageTag(Options.Language));
             if (ocr != null)
             {
                 version = ocr.Version;

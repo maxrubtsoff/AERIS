@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Aeris.Cloud;
+using Aeris.Core;
 
 namespace Aeris;
 
@@ -23,11 +24,11 @@ internal sealed record ConfigPreset(
         PropertyNameCaseInsensitive = true
     };
 
-    internal static string ExportJson(CloudSettings cloud, string name = "Моя сборка AERIS")
+    internal static string ExportJson(CloudSettings cloud, string? name = null)
     {
         var preset = new ConfigPreset(
             Version: 1,
-            Name: name,
+            Name: name ?? AppLocale.T("Моя сборка AERIS", "My AERIS Preset"),
             Primary: cloud.Primary,
             Eyes: cloud.Eyes,
             Fallbacks: [.. cloud.Fallbacks],
@@ -40,9 +41,9 @@ internal sealed record ConfigPreset(
     internal static CloudSettings ImportJson(string json, CloudSettings current)
     {
         var preset = JsonSerializer.Deserialize<ConfigPreset>(json, jsonOpts)
-            ?? throw new FormatException("Файл конфигурации пуст.");
+            ?? throw new FormatException(AppLocale.T("Файл конфигурации пуст.", "Configuration file is empty."));
         if (preset.Version != 1)
-            throw new FormatException($"Неподдерживаемая версия конфигурации: {preset.Version}.");
+            throw new FormatException(AppLocale.T($"Неподдерживаемая версия конфигурации: {preset.Version}.", $"Unsupported configuration version: {preset.Version}."));
 
         var profiles = new Dictionary<string, ModelProfile>();
         if (preset.Profiles != null)

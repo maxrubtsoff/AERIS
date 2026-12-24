@@ -38,10 +38,11 @@ internal sealed partial class Desktop
                 else
                 {
                     var speech = Options.Cloud.EffectiveSpeech;
+                    var resolvedSpeechLang = Options.ResolvedSpeechLanguage;
                     recognizer = speech.Provider switch
                     {
-                        SpeechProvider.Inworld => new Inworld(Book, Options.Cloud.NetworkProxy()),
-                        SpeechProvider.OpenAiCompatible => new OpenAiTranscriber(speech, Options.Cloud.NetworkProxy()),
+                        SpeechProvider.Inworld => new Inworld(Book, Options.Cloud.NetworkProxy(), resolvedSpeechLang ?? Options.ResolvedUiLanguage),
+                        SpeechProvider.OpenAiCompatible => new OpenAiTranscriber(speech, Options.Cloud.NetworkProxy(), resolvedSpeechLang),
                         _ => null
                     };
                 }

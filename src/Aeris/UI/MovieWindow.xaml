@@ -4,7 +4,7 @@
         WindowStartupLocation="CenterOwner" Foreground="{StaticResource Ink}" FontFamily="Segoe UI Variable Text, Segoe UI">
     <DockPanel Margin="18">
         <DockPanel DockPanel.Dock="Top" Margin="0,0,0,14">
-            <TextBlock DockPanel.Dock="Right" Text="Только просмотр" Foreground="{StaticResource Accent}" FontSize="13"/>
+            <TextBlock x:Name="ReadOnlyLabel" DockPanel.Dock="Right" Text="Только просмотр" Foreground="{StaticResource Accent}" FontSize="13"/>
             <TextBlock x:Name="Header" FontSize="16" FontWeight="SemiBold"/>
         </DockPanel>
         <StackPanel DockPanel.Dock="Bottom">

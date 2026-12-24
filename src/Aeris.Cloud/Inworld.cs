@@ -17,7 +17,7 @@ public interface ITranscriber
 
 // One utterance per stream. Never reuse a previous speaker's context or accept
 // an interim transcript as a complete command.
-public sealed class Inworld(Spending book, IWebProxy? proxy = null) : ITranscriber
+public sealed class Inworld(Spending book, IWebProxy? proxy = null, string? language = "ru") : ITranscriber
 {
     public const string Label = "Inworld STT-1.5";
     internal const string ModelId = "inworld/inworld-stt-1.5-realtime";
@@ -119,7 +119,7 @@ public sealed class Inworld(Spending book, IWebProxy? proxy = null) : ITranscrib
         {
             // The local detector already chose the turn boundaries. A second VAD
             // could discard quiet commands or split a correction into two finals.
-            await Send(new { transcribeConfig = new { language = "ru", audioEncoding = "LINEAR16",
+            await Send(new { transcribeConfig = new { language = string.IsNullOrWhiteSpace(language) ? "en" : language, audioEncoding = "LINEAR16",
                 sampleRateHertz = 16000, numberOfChannels = 1, inworldSttV1Config = new { vadThreshold = 0 } } });
             var read = Receive(socket, cancel, preview);
             try

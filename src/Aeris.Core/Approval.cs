@@ -111,10 +111,11 @@ public static class RiskPolicy
             if (model.Confirm || !model.Reversible || model.OthersAffected) level = Max(level, Risk.Significant);
             if (!model.Reversible && model.OthersAffected) level = Risk.High;
         }
-        return new(level, uncertain, uncertain ? "Назначение элемента неизвестно."
-            : step.Effect is Effect.Message or Effect.Send ? "Получатель сможет увидеть переданные данные."
-            : level == Risk.High ? "Возможна потеря или замена данных."
-            : level == Risk.Significant ? "У действия могут быть внешние последствия." : "Обратимый шаг.");
+        return new(level, uncertain, uncertain ? AppLocale.T("Назначение элемента неизвестно.", "Control purpose is unknown.")
+            : step.Effect is Effect.Message or Effect.Send ? AppLocale.T("Получатель сможет увидеть переданные данные.", "The recipient will be able to see the sent data.")
+            : level == Risk.High ? AppLocale.T("Возможна потеря или замена данных.", "Data may be lost or overwritten.")
+            : level == Risk.Significant ? AppLocale.T("У действия могут быть внешние последствия.", "This action may have external effects.")
+            : AppLocale.T("Обратимый шаг.", "Reversible step."));
     }
 
     public static bool MayChangeData(string text)
@@ -128,20 +129,34 @@ public static class RiskPolicy
 
 public sealed record ConsentOptions(bool ByRisk = true, string Standard = "Подтверждаю", string Strict = "Разрешаю выполнить", bool NameForHigh = true)
 {
-    const string refusal = "отказываюсь";
+    const string refusalRu = "отказываюсь";
+    const string refusalEn = "decline";
+
+    public static ConsentOptions Defaults(string language) =>
+        language == AppLocale.English
+            ? new(ByRisk: true, Standard: "Confirm", Strict: "Approve action", NameForHigh: true)
+            : new();
+
+    public bool IsDefaultPair =>
+        (Standard == "Подтверждаю" && Strict == "Разрешаю выполнить") ||
+        (Standard == "Confirm" && Strict == "Approve action");
 
     public static bool Declined(string body) => Commands.Normalize(body) is
-        "нет" or "не надо" or "отказ" or refusal or "отклоняю" or "запрещаю" or "отмена" or "отмени" or "отменить";
+        "нет" or "не надо" or "отказ" or refusalRu or "отклоняю" or "запрещаю" or "отмена" or "отмени" or "отменить"
+        or "no" or "nope" or "cancel" or refusalEn or "reject" or "deny" or "abort" or "don t";
 
     public string VoiceHint(Risk level, string name, IReadOnlyDictionary<LocalCommand, string> commands)
     {
         bool Available(string text) => SpeechPolicy.Route(text, verified: true, final: true, active: true,
             muted: false, pending: true, name, commands).Intent == SpeechIntent.Consent;
         string yes = Phrase(level, name);
-        string no = $"{name}, {refusal}";
-        string accept = Available(yes) ? $"Согласие — «{yes}»." : "Для согласия нажмите «Подтвердить».";
+        string no = $"{name}, {(AppLocale.IsRussian ? refusalRu : refusalEn)}";
+        string accept = Available(yes)
+            ? AppLocale.T($"Согласие — «{yes}».", $"Approve — \"{yes}\".")
+            : AppLocale.T("Для согласия нажмите «Подтвердить».", "Click \"Approve\" to confirm.");
         string decline = Available(no) && Commands.Addressed(name, no, out var body) && Declined(body)
-            ? $"Отказ — «{no}»." : "Для отказа нажмите «Отказаться».";
+            ? AppLocale.T($"Отказ — «{no}».", $"Decline — \"{no}\".")
+            : AppLocale.T("Для отказа нажмите «Отказаться».", "Click \"Decline\" to cancel.");
         return accept + "\n" + decline;
     }
 
@@ -152,7 +167,7 @@ public sealed record ConsentOptions(bool ByRisk = true, string Standard = "По�
     {
         var normalized = Commands.Normalize(line);
         return enrolled && final && normalized.Length > 0 &&
-            !Regex.IsMatch(normalized, @"\b(не|нет|отказ|отмена|отменить|отмени|отказываюсь|отклоняю|запрещаю)\b")
+            !Regex.IsMatch(normalized, @"\b(не|нет|отказ|отмена|отменить|отмени|отказываюсь|отклоняю|запрещаю|no|nope|not|cancel|decline|reject|deny|abort|don)\b")
             && normalized == Commands.Normalize(Phrase(level, name));
     }
 }
