@@ -14,6 +14,10 @@
   <strong>English</strong> · <a href="README.ru.md">Русский</a> · <a href="https://github.com/maxrubtsoff/AERIS/releases/latest">Download Release</a>
 </p>
 
+<p align="center">
+  <img src="docs/assets/drop-states.gif" alt="AERIS Living Drop States — Idle, Listening, Speaking, Working, Muted" width="820" />
+</p>
+
 ---
 
 ## Features

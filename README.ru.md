@@ -14,6 +14,10 @@
   <a href="README.md">English</a> · <strong>Русский</strong> · <a href="https://github.com/maxrubtsoff/AERIS/releases/latest">Скачать релиз</a>
 </p>
 
+<p align="center">
+  <img src="docs/assets/drop-states.gif" alt="Живая Капля AERIS — Idle, Listening, Speaking, Working, Muted" width="820" />
+</p>
+
 ---
 
 ## Возможности
