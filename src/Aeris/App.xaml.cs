@@ -29,6 +29,8 @@ public partial class App : Application
                 : new Desktop(new OptionsFile(OptionsFile.Home), Shutdown);
             if (!practice && AppContext.TryGetSwitch("Aeris.VoiceDiagnostics", out bool diagnostics) && diagnostics)
                 Speech.VoiceDiagnostics.Attach(desktop);
+            if (!practice && desktop.Options.Voice.Microphone)
+                desktop.EnsureSpeechReady();
             desktop.Start();
         }
         catch (Exception ex)

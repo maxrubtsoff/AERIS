@@ -8,6 +8,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using Aeris.Windows;
 using Aeris.Cloud;
+using Aeris.Speech;
 using Aeris.UI;
 
 namespace Aeris.WindowsTests;
@@ -72,10 +73,54 @@ internal static partial class Program
         Console.WriteLine("Proxy settings PASS");
     }
 
+    static void CheckSpeechSetup()
+    {
+        var tempRoot = Path.Combine(Output, $"speech-setup-{Guid.NewGuid():N}");
+        var tempHome = Path.Combine(tempRoot, "home");
+        var tempCache = Path.Combine(tempRoot, "hf");
+        Directory.CreateDirectory(tempHome);
+        Directory.CreateDirectory(tempCache);
+
+        var emptyCpu = SpeechSetup.Inspect("auto", tempHome, tempCache, hasNvidiaGpu: false);
+        Assert(!emptyCpu.Ready && !emptyCpu.HasPython && !emptyCpu.HasRequiredWhisper && !emptyCpu.HasSpeakerModel,
+            "empty environment must not report speech ready");
+        Assert(emptyCpu.EstimatedDownloadText(false).Contains("МБ"), "expected MB estimate for CPU Whisper");
+
+        var emptyGpu = SpeechSetup.Inspect("auto", tempHome, tempCache, hasNvidiaGpu: true);
+        Assert(emptyGpu.EstimatedDownloadText(true).Contains("ГБ"), "expected GB estimate for GPU Whisper");
+
+        // Render the actual WPF notification/setup dialog to verify XAML resources & bindings.
+        var dialog = new SpeechSetupWindow(emptyGpu);
+        dialog.Show();
+        dialog.UpdateLayout();
+        Assert(dialog.SelectedGpu, "GPU acceleration should default to checked when NVIDIA GPU is detected");
+        dialog.Close();
+
+        // Populate CPU Whisper + Python + speaker model and verify inspection transitions cleanly.
+        var py = Path.Combine(tempHome, "tools", "speech", "Scripts", "python.exe");
+        var speaker = Path.Combine(tempHome, "tools", "speaker", "wespeaker_en_voxceleb_resnet34_LM.onnx");
+        var smallBin = Path.Combine(tempCache, SpeechSetup.WhisperSmallCacheDir, "snapshots", "rev1", "model.bin");
+        Directory.CreateDirectory(Path.GetDirectoryName(py)!);
+        Directory.CreateDirectory(Path.GetDirectoryName(speaker)!);
+        Directory.CreateDirectory(Path.GetDirectoryName(smallBin)!);
+        File.WriteAllText(py, "");
+        File.WriteAllText(speaker, "");
+        File.WriteAllText(smallBin, "");
+
+        var readyAuto = SpeechSetup.Inspect("auto", tempHome, tempCache, hasNvidiaGpu: true);
+        Assert(readyAuto.Ready && readyAuto.HasWhisperSmall && !readyAuto.HasWhisperTurbo,
+            "CPU Whisper should satisfy auto mode");
+        var needCuda = SpeechSetup.Inspect("cuda", tempHome, tempCache, hasNvidiaGpu: true);
+        Assert(!needCuda.Ready, "explicit cuda mode must require Whisper Turbo");
+
+        Console.WriteLine("Speech setup & Whisper dialog PASS");
+    }
+
     static async Task CheckUiRedesign()
     {
         CheckSettingsFile();
         CheckProxySettings();
+        CheckSpeechSetup();
 
         var file = new OptionsFile(Path.Combine(Output, $"ui-s1-{Guid.NewGuid():N}"));
         var initial = new Options { Cloud = new(false), Voice = new(Microphone: false), Motion = true };

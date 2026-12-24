@@ -65,6 +65,16 @@ internal sealed partial class Desktop
         inputGeneration++;
         hearing = false;
         var listen = Options.Voice.Microphone && (Unrestricted || Voices.Available.Count > 0);
+        if (listen && !isolated && !SpeechSetup.Inspect(Options.Voice.Recognizer).Ready)
+        {
+            microphoneState = Pose.Setup;
+            SpeechStatus = "Голосовой движок Whisper не установлен. Откройте Настройки → Основное.";
+            Speech.Command("off");
+            ShowState();
+            Panel.Mic.Text = SpeechStatus;
+            PreferencesWindow?.ShowSpeechStatus(SpeechStatus);
+            return;
+        }
         microphoneState = listen ? Pose.Starting : Options.Voice.Microphone ? Pose.Setup : Pose.Off;
         SpeechStatus = !Options.Voice.Microphone ? "Микрофон выключен." :
             !listen ? $"Чтобы вызвать меня по имени «{Options.Name}», добавьте голос." :
@@ -73,6 +83,32 @@ internal sealed partial class Desktop
         ShowState();
         Panel.Mic.Text = SpeechStatus;
         PreferencesWindow?.ShowSpeechStatus(SpeechStatus);
+    }
+
+    internal bool EnsureSpeechReady(Window? owner = null, string? recognizerMode = null)
+    {
+        if (!devices || isolated || closed) return true;
+        var mode = string.IsNullOrWhiteSpace(recognizerMode) ? Options.Voice.Recognizer : recognizerMode;
+        var state = SpeechSetup.Inspect(mode);
+        if (state.Ready) return true;
+
+        var dialog = new SpeechSetupWindow(state);
+        if (owner != null)
+        {
+            dialog.Owner = owner;
+            dialog.WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        }
+        if (dialog.ShowDialog() == true && dialog.InstalledSuccessfully)
+        {
+            var nextMode = dialog.SelectedGpu ? "auto" : "cpu";
+            if (!dialog.SelectedGpu && Options.Voice.Recognizer == "cuda")
+            {
+                Options.Voice = Options.Voice with { Recognizer = nextMode };
+                try { file.Save(Options); } catch { }
+            }
+            return true;
+        }
+        return false;
     }
 
     internal void Enroll(Window owner, Guid? id, bool retain)

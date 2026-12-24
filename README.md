@@ -46,7 +46,7 @@ No macros. No pre-recorded scripts. AERIS adapts to whatever app is open on your
 ## Get Started in 30 Seconds
 
 1. Download **`AERIS-v1.0.0-rc.2-win-x64.zip`** from [**Releases**](https://github.com/maxrubtsoff/AERIS/releases/latest) and extract it anywhere.
-2. Run **`Aeris.exe`**.
+2. Run **`Aeris.exe`**. On first launch, AERIS will notify you and offer one-click automatic installation of the local **Whisper** speech engine (`~950 MB` for CPU or `~2.6 GB` with NVIDIA GPU acceleration — no manual Python install required).
 3. Right-click the Drop → **Settings** → **Models & Network** → click **Sign in with ChatGPT** *(or add your preferred API key / local Ollama server)* and click **Save**.
 4. Click the Drop (or say the wake word) and tell AERIS what to do.
 
