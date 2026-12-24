@@ -162,7 +162,7 @@ public sealed class ProviderConnection : IModelClient, IDisposable
         };
         if (secret != null) authorize(request, secret);
         else if (query.Profile?.Local != true) throw new FileNotFoundException();
-        bool wantsStream = query.TextDelta != null || query.Profile?.UseChatGptOAuth == true;
+        bool wantsStream = query.TextDelta != null || query.OnToolCall != null || query.Profile?.UseChatGptOAuth == true;
         if (wantsStream)
             request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/event-stream"));
         using var response = await http.SendAsync(request,

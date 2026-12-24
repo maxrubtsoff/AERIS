@@ -346,7 +346,8 @@ internal sealed partial class Desktop
     internal bool UseSpotEyes => ResolveEyesRef() != null;
 
     internal async Task<(Reply Reply, string ModelLabel)> AgentTurnAsync(Job job, string instructions, AgentTurn turn, Func<bool> valid,
-        bool hasAnyImage = false, string? previousResponseId = null, string? previousModelLabel = null, IReadOnlyList<AgentMessage>? deltaMessages = null)
+        bool hasAnyImage = false, string? previousResponseId = null, string? previousModelLabel = null,
+        IReadOnlyList<AgentMessage>? deltaMessages = null, Action<AgentToolCall>? onToolCall = null)
     {
         var cloud = Options.Cloud;
         var order = cloud.Order.ToArray();
@@ -394,7 +395,8 @@ internal sealed partial class Desktop
                 {
                     Profile = profile,
                     Instructions = instructions,
-                    Agent = effective
+                    Agent = effective,
+                    OnToolCall = onToolCall
                 };
                 return await PayAndSend(job, request, valid, ct, offerLimit: true);
             },

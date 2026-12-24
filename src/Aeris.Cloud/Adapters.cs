@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using System.Net;
 using System.Text.Json;
 
 namespace Aeris.Cloud;
@@ -45,7 +47,7 @@ internal abstract class JsonAdapter : IModelAdapter
     internal abstract byte[] Encode(Query query);
     internal abstract Reply Decode(JsonElement root);
 
-    public Task<Reply> Send(ProviderConnection connection, Query query, CancellationToken token) =>
+    public virtual Task<Reply> Send(ProviderConnection connection, Query query, CancellationToken token) =>
         connection.Post(query, Encode(query), Authorize, this, token);
 
     internal virtual Task<Reply> StreamReply(Stream source, Query query, CancellationToken token) =>
@@ -71,6 +73,49 @@ internal abstract class JsonAdapter : IModelAdapter
 
 internal sealed partial class ChatCompletionsAdapter : JsonAdapter
 {
+    const int MandatoryReasoningHeadroom = 2048;
+    static readonly ConcurrentDictionary<string, byte> mandatoryReasoningModels = new(StringComparer.OrdinalIgnoreCase);
+
+    static bool IsOpenRouter(Query query) =>
+        query.Profile?.Endpoint.Host.EndsWith("openrouter.ai", StringComparison.OrdinalIgnoreCase) == true;
+
+    static bool IsOllama(Query query) =>
+        query.Profile?.Local == true &&
+        (query.Profile.Endpoint.Port == 11434 ||
+         query.Profile.Endpoint.AbsolutePath.Contains("ollama", StringComparison.OrdinalIgnoreCase));
+
+    static string MandatoryKey(Query query) =>
+        $"{query.Profile?.Endpoint.GetLeftPart(UriPartial.Authority)}|{query.ModelId}";
+
+    internal static bool IsReasoningMandatory(Query query) =>
+        mandatoryReasoningModels.ContainsKey(MandatoryKey(query));
+
+    internal static void MarkReasoningMandatory(Query query) =>
+        mandatoryReasoningModels[MandatoryKey(query)] = 1;
+
+    internal static void ClearMandatoryReasoningCache() => mandatoryReasoningModels.Clear();
+
+    internal static bool IsReasoningMandatoryError(HttpRequestException ex)
+    {
+        if (ex.StatusCode != HttpStatusCode.BadRequest) return false;
+        var text = (ex.Data["detail"] as string) ?? ex.Message ?? "";
+        return text.Contains("reasoning is mandatory", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("reasoning cannot be disabled", StringComparison.OrdinalIgnoreCase);
+    }
+
+    public override async Task<Reply> Send(ProviderConnection connection, Query query, CancellationToken token)
+    {
+        try
+        {
+            return await connection.Post(query, Encode(query), Authorize, this, token).ConfigureAwait(false);
+        }
+        catch (HttpRequestException ex) when (IsOpenRouter(query) && !IsReasoningMandatory(query) && IsReasoningMandatoryError(ex))
+        {
+            // Model rejected reasoning={enabled:false} with HTTP 400 before billing; remember and retry once with effort="low".
+            MarkReasoningMandatory(query);
+            return await connection.Post(query, Encode(query), Authorize, this, token).ConfigureAwait(false);
+        }
+    }
     internal override byte[] Encode(Query query)
     {
         if (query.Agent is { } agent) return EncodeAgent(query, agent);
@@ -174,7 +219,32 @@ internal sealed partial class ChatCompletionsAdapter : JsonAdapter
             }).ToArray();
         }
         if (query.Profile == OpenRouter.Qwen4) OpenRouter.Configure(body);
-        if (query.Model == Model.Nano) body["reasoning_effort"] = agent.ReasoningEffort;
+        var effort = string.IsNullOrWhiteSpace(agent.ReasoningEffort) ? "low" : agent.ReasoningEffort;
+        if (IsOpenRouter(query))
+        {
+            if (effort == "none" && !IsReasoningMandatory(query))
+            {
+                body["reasoning"] = new { enabled = false };
+            }
+            else if (effort == "none")
+            {
+                body["reasoning"] = new { effort = "low", exclude = true };
+                body["max_tokens"] = query.MaxOutput + MandatoryReasoningHeadroom;
+            }
+            else
+            {
+                body["reasoning"] = new { effort, exclude = true };
+            }
+        }
+        else if (IsOllama(query) && effort == "none")
+        {
+            body["think"] = false;
+        }
+        else if (query.Model == Model.Flash && effort == "none")
+        {
+            body["thinking"] = new { type = "disabled" };
+        }
+        if (query.Model == Model.Nano) body["reasoning_effort"] = effort;
         return JsonSerializer.SerializeToUtf8Bytes(body, wireJson);
     }
 
@@ -285,7 +355,7 @@ internal sealed partial class ResponsesAdapter : JsonAdapter
             ["input"] = input, ["store"] = !oauthPlan && agent.Stateful
         };
         if (!oauthPlan) body["max_output_tokens"] = query.MaxOutput;
-        if (oauthPlan) body["stream"] = true;
+        if (oauthPlan || query.OnToolCall != null) body["stream"] = true;
         if (!oauthPlan && !string.IsNullOrEmpty(agent.PreviousResponseId))
             body["previous_response_id"] = agent.PreviousResponseId;
         if (query.Instructions is { Length: > 0 } instructions) body["instructions"] = instructions;

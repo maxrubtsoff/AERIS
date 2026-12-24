@@ -9,6 +9,8 @@ public sealed record Query(Guid Session, Guid TaskId, Model Model, string Text, 
 {
     // The observer receives text only. It never owns the HTTP operation or the receipt.
     public Action<string>? TextDelta { get; init; }
+    // Optional callback fired during SSE as soon as a complete function_call item arrives.
+    public Action<AgentToolCall>? OnToolCall { get; init; }
     // Optional telemetry mark fired when HTTP response headers arrive.
     public Action? OnHeaders { get; init; }
     public ModelProfile? Profile { get; init; }

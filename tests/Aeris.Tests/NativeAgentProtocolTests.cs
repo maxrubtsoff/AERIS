@@ -110,4 +110,145 @@ public class NativeAgentProtocolTests
         var reply = adapter.Decode(responseJson.RootElement);
         Assert.Equal("tc_2", Assert.Single(reply.ToolCalls!).CallId);
     }
+
+    [Fact]
+    public void OpenRouterAndOllamaEncodeThinkingControlsForEffortNone()
+    {
+        ChatCompletionsAdapter.ClearMandatoryReasoningCache();
+        var adapter = new ChatCompletionsAdapter();
+        var turnNone = new AgentTurn([AgentMessage.User("Открой блокнот")], [SampleTool()], ReasoningEffort: "none");
+        var turnLow = turnNone with { ReasoningEffort = "low" };
+
+        var orProfile = new ModelProfile(
+            "google/gemini-2.5-flash", ModelApi.ChatCompletions,
+            "https://openrouter.ai/api/v1/chat/completions", 0.1m, 0.4m, Vision: true);
+        var orNoneQuery = new Query(Guid.NewGuid(), Guid.NewGuid(), Model.Custom, "", 2048) { Profile = orProfile, Agent = turnNone };
+        using (var doc = JsonDocument.Parse(adapter.Encode(orNoneQuery)))
+        {
+            Assert.False(doc.RootElement.GetProperty("reasoning").GetProperty("enabled").GetBoolean());
+        }
+
+        // Once marked as mandatory reasoning, effort="none" falls back to effort="low" with headroom.
+        ChatCompletionsAdapter.MarkReasoningMandatory(orNoneQuery);
+        using (var doc = JsonDocument.Parse(adapter.Encode(orNoneQuery)))
+        {
+            Assert.Equal("low", doc.RootElement.GetProperty("reasoning").GetProperty("effort").GetString());
+            Assert.True(doc.RootElement.GetProperty("reasoning").GetProperty("exclude").GetBoolean());
+            Assert.Equal(2048 + 2048, doc.RootElement.GetProperty("max_tokens").GetInt32());
+        }
+        ChatCompletionsAdapter.ClearMandatoryReasoningCache();
+
+        var orLowQuery = orNoneQuery with { Agent = turnLow };
+        using (var doc = JsonDocument.Parse(adapter.Encode(orLowQuery)))
+        {
+            Assert.Equal("low", doc.RootElement.GetProperty("reasoning").GetProperty("effort").GetString());
+            Assert.True(doc.RootElement.GetProperty("reasoning").GetProperty("exclude").GetBoolean());
+        }
+
+        var ollamaProfile = new ModelProfile(
+            "qwen3:8b", ModelApi.ChatCompletions,
+            "http://127.0.0.1:11434/v1/chat/completions", 0m, 0m, Vision: false);
+        var ollamaQuery = new Query(Guid.NewGuid(), Guid.NewGuid(), Model.Custom, "", 2048) { Profile = ollamaProfile, Agent = turnNone };
+        using (var doc = JsonDocument.Parse(adapter.Encode(ollamaQuery)))
+        {
+            Assert.False(doc.RootElement.GetProperty("think").GetBoolean());
+        }
+
+        var deepSeekQuery = new Query(Guid.NewGuid(), Guid.NewGuid(), Model.Flash, "", 2048) { Agent = turnNone };
+        using (var doc = JsonDocument.Parse(adapter.Encode(deepSeekQuery)))
+        {
+            Assert.Equal("disabled", doc.RootElement.GetProperty("thinking").GetProperty("type").GetString());
+        }
+    }
+
+    [Fact]
+    public async Task ResponsesAdapterStreamsToolCallsMidStreamBeforeCompleted()
+    {
+        var adapter = new ResponsesAdapter();
+        var received = new List<AgentToolCall>();
+        var turn = new AgentTurn([AgentMessage.User("Открой URL")], [SampleTool()], ReasoningEffort: "none");
+        var query = new Query(Guid.NewGuid(), Guid.NewGuid(), Model.Luna, "", 2048)
+        {
+            Agent = turn,
+            OnToolCall = call => received.Add(call)
+        };
+
+        using (var encoded = JsonDocument.Parse(adapter.Encode(query)))
+        {
+            Assert.True(encoded.RootElement.GetProperty("stream").GetBoolean());
+        }
+
+        var sse = string.Join("\n",
+            """data: {"type":"response.created","response":{"id":"resp_stream_1"}}""",
+            """data: {"type":"response.output_item.done","item":{"type":"function_call","call_id":"call_a","name":"press_key","arguments":"{\"keys\":\"ctrl+l\"}"}}""",
+            """data: {"type":"response.output_item.done","item":{"type":"function_call","call_id":"call_b","name":"type_text","arguments":"{\"text\":\"https://example.com\",\"press_enter\":true}"}}""",
+            """data: {"type":"response.completed","response":{"id":"resp_stream_1","status":"completed","output":[{"type":"function_call","call_id":"call_a","name":"press_key","arguments":"{\"keys\":\"ctrl+l\"}"},{"type":"function_call","call_id":"call_b","name":"type_text","arguments":"{\"text\":\"https://example.com\",\"press_enter\":true}"}],"usage":{"input_tokens":100,"output_tokens":20,"total_tokens":120}}}""",
+            "");
+
+        using var ms = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(sse));
+        var reply = await adapter.StreamReply(ms, query, CancellationToken.None);
+
+        Assert.Equal(2, received.Count);
+        Assert.Equal("call_a", received[0].CallId);
+        Assert.Equal("press_key", received[0].Name);
+        Assert.Equal("call_b", received[1].CallId);
+        Assert.Equal("type_text", received[1].Name);
+        Assert.Equal(2, reply.ToolCalls!.Length);
+        Assert.Equal("resp_stream_1", reply.ResponseId);
+    }
+
+    [Fact]
+    public async Task ChatCompletionsAdapterRetriesOnceWhenOpenRouterSaysReasoningIsMandatory()
+    {
+        ChatCompletionsAdapter.ClearMandatoryReasoningCache();
+        var bodies = new List<string>();
+        var handler = new FakeHttpHandler(req =>
+        {
+            var body = req.Content!.ReadAsStringAsync().GetAwaiter().GetResult();
+            bodies.Add(body);
+            if (bodies.Count == 1)
+            {
+                return new HttpResponseMessage(System.Net.HttpStatusCode.BadRequest)
+                {
+                    Content = new StringContent("""{"error":{"message":"Reasoning is mandatory for this model"}}""",
+                        System.Text.Encoding.UTF8, "application/json")
+                };
+            }
+            return new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+            {
+                Content = new StringContent("""{"id":"cmpl_1","choices":[{"finish_reason":"stop","message":{"content":"Готово"}}],"usage":{"prompt_tokens":10,"completion_tokens":5,"total_tokens":15}}""",
+                    System.Text.Encoding.UTF8, "application/json")
+            };
+        });
+
+        using var conn = new ProviderConnection(new NoopAccounting(), _ => "sk-test", handler, _ => "sk-or-test");
+        var profile = new ModelProfile(
+            "google/gemini-mandatory-test", ModelApi.ChatCompletions,
+            "https://openrouter.ai/api/v1/chat/completions", 0.1m, 0.4m, Vision: true);
+        var query = new Query(Guid.NewGuid(), Guid.NewGuid(), Model.Custom, "", 2048)
+        {
+            Profile = profile,
+            Agent = new AgentTurn([AgentMessage.User("Тест")], [SampleTool()], ReasoningEffort: "none")
+        };
+
+        var reply = await conn.AskAsync(query, CancellationToken.None);
+        Assert.Equal("Готово", reply.Text);
+        Assert.Equal(2, bodies.Count);
+        Assert.Contains("\"enabled\":false", bodies[0]);
+        Assert.Contains("\"effort\":\"low\"", bodies[1]);
+        Assert.True(ChatCompletionsAdapter.IsReasoningMandatory(query));
+        ChatCompletionsAdapter.ClearMandatoryReasoningCache();
+    }
+
+    sealed class FakeHttpHandler(Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(respond(request));
+    }
+
+    sealed class NoopAccounting : IAccounting
+    {
+        public Ticket Reserve(Query query) => new(Guid.NewGuid(), query.Model, DateTimeOffset.UtcNow, 0m);
+        public void Complete(Ticket ticket, ChargeStatus result, Usage? usage, long milliseconds) { }
+    }
 }

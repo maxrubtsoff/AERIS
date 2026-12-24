@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using System.Threading.Channels;
 using System.Windows.Automation;
 using Aeris.Cloud;
 using Aeris.Core;
@@ -186,6 +187,7 @@ internal sealed partial class Desktop
                 Reply reply;
                 string modelLabel;
                 var turnSw = System.Diagnostics.Stopwatch.StartNew();
+                Dictionary<string, (string Output, byte[]? Image, long Ms)>? streamedResults = null;
                 if (turn == 0 && precomputed is { } cachedTurn)
                 {
                     reply = cachedTurn.Reply;
@@ -196,6 +198,24 @@ internal sealed partial class Desktop
                 }
                 else
                 {
+                    var streamChannel = Channel.CreateUnbounded<AgentToolCall>(
+                        new UnboundedChannelOptions { SingleReader = true, SingleWriter = false });
+                    var preExecuted = new Dictionary<string, (string Output, byte[]? Image, long Ms)>(StringComparer.Ordinal);
+                    var preExecutedOrder = new List<AgentToolCall>();
+                    var streamDispatch = Task.Run(async () =>
+                    {
+                        int dispatched = 0;
+                        await foreach (var sc in streamChannel.Reader.ReadAllAsync(job.Cancellation))
+                        {
+                            if (dispatched > 0 && sc.Name is "click" or "type_text" or "press_key" or "drag" or "scroll")
+                                await Task.Delay(60, job.Cancellation);
+                            var sw = System.Diagnostics.Stopwatch.StartNew();
+                            var (sOut, sImg) = await ExecuteTool(sc);
+                            preExecuted[sc.CallId] = (sOut, sImg, sw.ElapsedMilliseconds);
+                            preExecutedOrder.Add(sc);
+                            dispatched++;
+                        }
+                    }, job.Cancellation);
                     try
                     {
                         // Respect user-selected reasoning effort; bump "none" -> "low" for one turn only after a tool failure.
@@ -212,13 +232,30 @@ internal sealed partial class Desktop
                             hasAnyImage: inVisionMode,
                             previousResponseId: delta != null ? chainResponseId : null,
                             previousModelLabel: chainModelLabel,
-                            deltaMessages: delta);
+                            deltaMessages: delta,
+                            onToolCall: call => streamChannel.Writer.TryWrite(call));
+                        streamChannel.Writer.TryComplete();
+                        await streamDispatch;
+                        if (preExecuted.Count > 0) streamedResults = preExecuted;
                         reconnecting = false;
                         chainResponseId = reply.ResponseId;
                         chainModelLabel = modelLabel;
                     }
                     catch (OfflineException unavailable)
                     {
+                        streamChannel.Writer.TryComplete();
+                        try { await streamDispatch; } catch { }
+                        if (preExecutedOrder.Count > 0)
+                        {
+                            // Preserve already-executed streamed calls in history so reconnect never replays them.
+                            messages.Add(AgentMessage.Assistant("", [.. preExecutedOrder]));
+                            foreach (var sc in preExecutedOrder)
+                            {
+                                var done = preExecuted[sc.CallId];
+                                executedTools++;
+                                messages.Add(AgentMessage.Tool(sc.CallId, done.Output, done.Image));
+                            }
+                        }
                         chainResponseId = null;
                         var dTag = string.IsNullOrWhiteSpace(unavailable.Detail) ? "" : $" detail={unavailable.Detail}";
                         AgentTraceLog.Write(desk.isolated, $"  [{jobTag} t{turn}] offline status={unavailable.Status} temp={unavailable.Temporary}{dTag}");
@@ -226,9 +263,14 @@ internal sealed partial class Desktop
                         reconnecting = true;
                         continue;
                     }
-                    catch (Declined) { AgentTraceLog.Write(desk.isolated, $"=== END [{jobTag}] declined ==="); return new("Платный запрос отменён."); }
-                    catch (LimitException limit) { AgentTraceLog.Write(desk.isolated, $"=== END [{jobTag}] limit ==="); return new(limit.Message + " Новые запросы приостановлены."); }
-                    catch (AccountingException) { AgentTraceLog.Write(desk.isolated, $"=== END [{jobTag}] accounting-error ==="); return new("Не удалось сверить расходы. Запросы приостановлены."); }
+                    catch (Declined) { streamChannel.Writer.TryComplete(); AgentTraceLog.Write(desk.isolated, $"=== END [{jobTag}] declined ==="); return new("Платный запрос отменён."); }
+                    catch (LimitException limit) { streamChannel.Writer.TryComplete(); AgentTraceLog.Write(desk.isolated, $"=== END [{jobTag}] limit ==="); return new(limit.Message + " Новые запросы приостановлены."); }
+                    catch (AccountingException) { streamChannel.Writer.TryComplete(); AgentTraceLog.Write(desk.isolated, $"=== END [{jobTag}] accounting-error ==="); return new("Не удалось сверить расходы. Запросы приостановлены."); }
+                    catch
+                    {
+                        streamChannel.Writer.TryComplete();
+                        throw;
+                    }
                 }
 
                 job.Cancellation.ThrowIfCancellationRequested();
@@ -268,18 +310,21 @@ internal sealed partial class Desktop
                 {
                     var tasks = calls.Select(async call =>
                     {
+                        if (streamedResults != null && streamedResults.TryGetValue(call.CallId, out var done))
+                            return (call, done.Output, done.Image, done.Ms, true);
                         var toolSw = System.Diagnostics.Stopwatch.StartNew();
                         var res = await ExecuteTool(call);
-                        return (call, res.Item1, res.Item2, toolSw.ElapsedMilliseconds);
+                        return (call, res.Item1, res.Item2, toolSw.ElapsedMilliseconds, false);
                     }).ToArray();
                     var results = await Task.WhenAll(tasks);
-                    foreach (var (call, output, image, ms) in results)
+                    foreach (var (call, output, image, ms, wasStreamed) in results)
                     {
                         executedTools++;
                         if (IsToolFailure(output)) lastToolFailed = true;
                         if (image != null) inVisionMode = true;
+                        var sTag = wasStreamed ? " [stream]" : "";
                         AgentTraceLog.Write(desk.isolated,
-                            $"    tool {call.Name}({Short(call.Arguments.Replace('\n', ' '), 240)}) -> {ms}ms img={(image == null ? "0" : $"{image.Length / 1024}KB")} out={Short(output.Replace('\n', ' '), 260)}");
+                            $"    tool {call.Name}({Short(call.Arguments.Replace('\n', ' '), 240)}) -> {ms}ms{sTag} img={(image == null ? "0" : $"{image.Length / 1024}KB")} out={Short(output.Replace('\n', ' '), 260)}");
                         desk.Session.RecordAction(call.Name, Short(call.Arguments, 120), Short(output, 200));
                         messages.Add(AgentMessage.Tool(call.CallId, output, image));
                     }
@@ -290,11 +335,26 @@ internal sealed partial class Desktop
                     {
                         var call = calls[ci];
                         job.Cancellation.ThrowIfCancellationRequested();
-                        // Brief settle pause between chained GUI actions in one batch so focus/address bar catches up.
-                        if (ci > 0 && call.Name is "click" or "type_text" or "press_key" or "drag" or "scroll")
-                            await Task.Delay(60, job.Cancellation);
-                        var toolSw = System.Diagnostics.Stopwatch.StartNew();
-                        var (output, image) = await ExecuteTool(call);
+                        string output;
+                        byte[]? image;
+                        long elapsedMs;
+                        bool wasStreamed = false;
+                        if (streamedResults != null && streamedResults.TryGetValue(call.CallId, out var pre))
+                        {
+                            wasStreamed = true;
+                            output = pre.Output;
+                            image = pre.Image;
+                            elapsedMs = pre.Ms;
+                        }
+                        else
+                        {
+                            // Brief settle pause between chained GUI actions in one batch so focus/address bar catches up.
+                            if (ci > 0 && call.Name is "click" or "type_text" or "press_key" or "drag" or "scroll")
+                                await Task.Delay(60, job.Cancellation);
+                            var toolSw = System.Diagnostics.Stopwatch.StartNew();
+                            (output, image) = await ExecuteTool(call);
+                            elapsedMs = toolSw.ElapsedMilliseconds;
+                        }
                         executedTools++;
                         if (IsToolFailure(output)) lastToolFailed = true;
                         if (image != null) inVisionMode = true;
@@ -314,8 +374,9 @@ internal sealed partial class Desktop
                                 image = needImg ? obsImg : null;
                             }
                         }
+                        var sTag = wasStreamed ? " [stream]" : "";
                         AgentTraceLog.Write(desk.isolated,
-                            $"    tool {call.Name}({Short(call.Arguments.Replace('\n', ' '), 240)}) -> {toolSw.ElapsedMilliseconds}ms img={(image == null ? "0" : $"{image.Length / 1024}KB")} out={Short(output.Replace('\n', ' '), 260)}");
+                            $"    tool {call.Name}({Short(call.Arguments.Replace('\n', ' '), 240)}) -> {elapsedMs}ms{sTag} img={(image == null ? "0" : $"{image.Length / 1024}KB")} out={Short(output.Replace('\n', ' '), 260)}");
                         desk.Session.RecordAction(call.Name, Short(call.Arguments, 120), Short(output, 200));
                         messages.Add(AgentMessage.Tool(call.CallId, output, image));
                     }

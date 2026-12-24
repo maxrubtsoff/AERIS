@@ -134,7 +134,12 @@ internal sealed partial class ResponsesAdapter
                         var callId = item.Field("call_id") ?? item.Field("id") ?? "";
                         var name = item.Field("name") ?? "";
                         var args = item.Field("arguments") ?? "{}";
-                        if (name.Length > 0) streamedCalls.Add(new(callId, name, args));
+                        if (name.Length > 0)
+                        {
+                            var call = new AgentToolCall(callId, name, args);
+                            streamedCalls.Add(call);
+                            query.OnToolCall?.Invoke(call);
+                        }
                     }
                     break;
                 case "response.completed":
