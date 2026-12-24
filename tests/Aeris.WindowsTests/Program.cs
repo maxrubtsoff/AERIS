@@ -37,6 +37,7 @@ internal static partial class Program
         {
             CheckNativeAgentPruning();
             CheckNativeContext();
+            CheckNativeActions().GetAwaiter().GetResult();
             return 0;
         }
         if (args is ["--local-agent", ..])

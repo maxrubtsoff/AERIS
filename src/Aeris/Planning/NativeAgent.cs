@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Threading.Channels;
 using System.Windows.Automation;
 using Aeris.Cloud;
@@ -31,6 +32,13 @@ internal sealed partial class Desktop
             1. Действуй самостоятельно и доводи поручение до фактического результата. Не задавай лишних
                уточняющих вопросов, если цель понятна или существует общепринятый стандарт. Спрашивай только
                при реальной неясности, которую невозможно разрешить по контексту, открытым окнам или поиску.
+               Последняя поправка пользователя заменяет ошибочную часть поручения. Прошлые действия могли
+               быть ошибочными. После остановки заново проверь текущий экран перед продолжением.
+               Голосовое распознавание может исказить имена, буквы и разделители. Ищи по устойчивой части
+               имени в списке объектов или через доступный поиск. Не додумывай владельца, адрес, путь или ID.
+               Перед изменением сверь точное имя и принадлежность объекта по его строке, заголовку, свойствам
+               или результату чтения. Открытая вкладка сама по себе ничего не подтверждает. При несовпадении
+               вернись к списку. Если вариантов несколько и отличить их нельзя, спроси пользователя.
             2. Инструмент web_search — для получения любых знаний, справочной информации, стандартов,
                инструкций и фактов тихо в фоне. Не открывай веб-браузер на экране ради поиска сведений —
                используй web_search внутри. Открывай браузер только если пользователь прямо просит
@@ -64,7 +72,10 @@ internal sealed partial class Desktop
                  область через scroll и проверяй видимое через observe(question=...), пока не дойдёшь до границы
                  нужного диапазона; не отчитывайся о прокрученной области без свежего observe.
                - Все координаты (x, y) нормированы от 0 до 1000 относительно области последнего кадра (слева направо, сверху вниз).
-               - В click передавай либо target="#N" из списка элементов последнего кадра, либо координаты x и y.
+               - Для click и point_at используй target="#N" последнего кадра. Для координат передавай target=""
+                 и x,y. Перед вводом установи фокус на нужном поле. После ошибки проверь состояние и измени шаг.
+               - При вводе точного идентификатора существующего объекта указывай purpose="identifier".
+                 Если точного значения нет, используй поиск по части имени, затем сверяй найденную запись.
                - Если пользователь просит визуально указать объект на экране, вызови observe, затем point_at.
             6. Чистота на диске: не создавай и не сохраняй файлы в пользовательских папках, если пользователь
                прямо не просил сохранить файл. Когда готовишь изображение, текст или содержимое программно для
@@ -94,10 +105,10 @@ internal sealed partial class Desktop
                 """{"type":"object","properties":{"monitor":{"type":"integer","description":"Необязательно: номер монитора (1..N), чтобы снять весь экран монитора"},"region":{"type":"string","description":"Необязательно: приблизить область 'x1,y1 x2,y2' в координатах 0..1000"},"question":{"type":"string","description":"Необязательно: конкретный вопрос для визуального анализа скриншота (найти координаты 0..1000, оценить результат, прочитать неразмеченный интерфейс)"}},"additionalProperties":false}"""),
             Tool("click",
                 "Нажать мышью на элемент #N из последнего observe или по координатам x,y (0..1000) последней области observe.",
-                """{"type":"object","properties":{"target":{"type":"string","description":"Ссылка вида '#12' из последнего observe"},"x":{"type":"number","description":"Координата X (0..1000)"},"y":{"type":"number","description":"Координата Y (0..1000)"},"button":{"type":"string","enum":["left","right","hover"],"description":"Кнопка мыши (по умолчанию left)"},"count":{"type":"integer","enum":[1,2],"description":"1 — одиночный клик, 2 — двойной (по умолчанию 1)"}},"additionalProperties":false}"""),
+                """{"type":"object","properties":{"target":{"type":"string","description":"Номер #12 из текущего списка или пустая строка для x,y. Не пиши сюда описание."},"x":{"type":"number","description":"Координата X (0..1000)"},"y":{"type":"number","description":"Координата Y (0..1000)"},"button":{"type":"string","enum":["left","right","hover"],"description":"Кнопка мыши (по умолчанию left)"},"count":{"type":"integer","enum":[1,2],"description":"1 — одиночный клик, 2 — двойной (по умолчанию 1)"}},"additionalProperties":false}"""),
             Tool("type_text",
                 "Ввести текст в текущее активное поле (поддерживает русский, Unicode и переносы строк).",
-                """{"type":"object","properties":{"text":{"type":"string","description":"Текст для ввода"},"press_enter":{"type":"boolean","description":"Нажать Enter после ввода (по умолчанию false)"}},"required":["text"],"additionalProperties":false}"""),
+                """{"type":"object","properties":{"text":{"type":"string","description":"Текст для ввода"},"purpose":{"type":"string","enum":["text","search","identifier"],"description":"text — обычный или новый текст, search — поиск, identifier — точное имя, адрес, путь или ID существующего объекта из поручения или результата чтения"},"press_enter":{"type":"boolean","description":"Нажать Enter после ввода (по умолчанию false)"}},"required":["text","purpose"],"additionalProperties":false}"""),
             Tool("press_key",
                 "Нажать клавишу или сочетание клавиш Windows (например 'enter', 'escape', 'tab', 'f5', 'ctrl+c', 'ctrl+v', 'ctrl+s', 'alt+f4', 'win+d', 'ctrl+shift+n').",
                 """{"type":"object","properties":{"keys":{"type":"string","description":"Клавиша или сочетание через '+'"}},"required":["keys"],"additionalProperties":false}"""),
@@ -109,7 +120,7 @@ internal sealed partial class Desktop
                 """{"type":"object","properties":{"direction":{"type":"string","enum":["up","down"]},"x":{"type":"number","description":"Координата X (0..1000)"},"y":{"type":"number","description":"Координата Y (0..1000)"},"steps":{"type":"integer","description":"Количество щелчков колеса (1..15, по умолчанию 3)"}},"required":["direction"],"additionalProperties":false}"""),
             Tool("point_at",
                 "Визуально подсветить элемент (#N) или точку (x, y) на экране маркером AERIS с пояснением (для просьб «покажи, где…»).",
-                """{"type":"object","properties":{"target":{"type":"string","description":"Ссылка вида '#12' из последнего observe"},"x":{"type":"number","description":"Координата X (0..1000)"},"y":{"type":"number","description":"Координата Y (0..1000)"},"note":{"type":"string","description":"Краткая подпись рядом с указателем"}},"additionalProperties":false}"""),
+                """{"type":"object","properties":{"target":{"type":"string","description":"Номер #12 из текущего списка или пустая строка для x,y. Не пиши сюда описание."},"x":{"type":"number","description":"Координата X (0..1000)"},"y":{"type":"number","description":"Координата Y (0..1000)"},"note":{"type":"string","description":"Краткая подпись рядом с указателем"}},"additionalProperties":false}"""),
             Tool("wait",
                 "Подождать указанное число секунд (0.2..10), пока окно/программа/страница загрузится.",
                 """{"type":"object","properties":{"seconds":{"type":"number","description":"Время ожидания в секундах (0.2..10)"}},"required":["seconds"],"additionalProperties":false}"""),
@@ -151,6 +162,8 @@ internal sealed partial class Desktop
         RegisteredApp[]? cachedApps;
         bool highlighted;
         bool hasObserved;
+        string? visionAnswer;
+        nint observedWindow;
 
         internal async Task<Report> Run()
         {
@@ -192,6 +205,7 @@ internal sealed partial class Desktop
                 Reply reply;
                 string modelLabel;
                 var turnSw = System.Diagnostics.Stopwatch.StartNew();
+                var batch = new ToolBatch(ExecuteTool);
                 Dictionary<string, (string Output, byte[]? Image, long Ms)>? streamedResults = null;
                 if (turn == 0 && precomputed is { } cachedTurn)
                 {
@@ -213,10 +227,11 @@ internal sealed partial class Desktop
                         int dispatched = 0;
                         await foreach (var sc in streamChannel.Reader.ReadAllAsync(job.Cancellation))
                         {
+                            if (preExecuted.ContainsKey(sc.CallId)) continue;
                             if (dispatched > 0 && sc.Name is "click" or "type_text" or "press_key" or "drag" or "scroll")
                                 await Task.Delay(60, job.Cancellation);
                             var sw = System.Diagnostics.Stopwatch.StartNew();
-                            var (sOut, sImg) = await ExecuteTool(sc);
+                            var (sOut, sImg) = await batch.Run(sc);
                             preExecuted[sc.CallId] = (sOut, sImg, sw.ElapsedMilliseconds);
                             preExecutedOrder.Add(sc);
                             dispatched++;
@@ -288,7 +303,7 @@ internal sealed partial class Desktop
                 if (reply.ToolCalls is not { Length: > 0 } calls)
                 {
                     var finalText = string.IsNullOrWhiteSpace(reply.Text)
-                        ? (executedTools > 0 ? "Готово." : "Не получил ответа от модели.")
+                        ? "Не получил подтверждения результата от модели."
                         : reply.Text.Trim();
                     string costTag = "";
                     if (!desk.isolated)
@@ -301,6 +316,8 @@ internal sealed partial class Desktop
                         catch { }
                     }
                     AgentTraceLog.Write(desk.isolated, $"=== DONE [{jobTag}] turns={turn + 1} tools={executedTools}{costTag}: {Short(finalText.Replace('\n', ' '), 300)} ===");
+                    if (lastToolFailed || string.IsNullOrWhiteSpace(reply.Text))
+                        return Report.Changed(finalText) with { Highlighted = highlighted, CheckedSteps = executedTools };
                     return executedTools > 0
                         ? Report.Confirmed(finalText) with { Highlighted = highlighted, CheckedSteps = executedTools }
                         : Report.Narrate(new Step(ActionKind.Answer, "", finalText, "",
@@ -359,7 +376,7 @@ internal sealed partial class Desktop
                             if (ci > 0 && call.Name is "click" or "type_text" or "press_key" or "drag" or "scroll")
                                 await Task.Delay(60, job.Cancellation);
                             var toolSw = System.Diagnostics.Stopwatch.StartNew();
-                            (output, image) = await ExecuteTool(call);
+                            (output, image) = await batch.Run(call);
                             elapsedMs = toolSw.ElapsedMilliseconds;
                         }
                         executedTools++;
@@ -486,7 +503,6 @@ internal sealed partial class Desktop
         internal static string BuildInitialContextTextSync(Desktop desk, string goalText)
         {
             var sb = new StringBuilder();
-            sb.AppendLine($"Поручение пользователя: {goalText}");
             sb.AppendLine($"Текущее время: {DateTime.Now:yyyy-MM-dd HH:mm}");
 
             var history = desk.History.ForModel(goalText, 3200);
@@ -506,7 +522,23 @@ internal sealed partial class Desktop
 
             sb.AppendLine();
             sb.AppendLine(DesktopOverview.Describe(desk.Protection, desk.Screen));
+            sb.AppendLine();
+            sb.AppendLine($"Текущее поручение пользователя: {goalText}");
+            var hint = SpokenNameHint(goalText);
+            if (hint != null) sb.AppendLine($"Вариант для поиска, точное написание сверь по источнику: {hint}");
             return sb.ToString();
+        }
+
+        internal static string? SpokenNameHint(string goalText)
+        {
+            // Never replace the actual utterance or authorize a destination with a guess.
+            var match = Regex.Match(goalText,
+                @"[\p{L}\d_]+(?:\s+(?:точка|дефис|слеш|слэш)\s+[\p{L}\d_]+)+",
+                RegexOptions.IgnoreCase | RegexOptions.NonBacktracking);
+            if (!match.Success || match.Length > 160) return null;
+            return Regex.Replace(match.Value, @"\s+(точка|дефис|слеш|слэш)\s+",
+                m => m.Groups[1].Value.ToLowerInvariant() switch { "точка" => ".", "дефис" => "-", _ => "/" },
+                RegexOptions.IgnoreCase);
         }
 
         async Task<(string Text, byte[]? Image)> CaptureInitialContext()
@@ -533,6 +565,7 @@ internal sealed partial class Desktop
 
         async Task<(string Text, byte[]? Image)> ExecuteTool(AgentToolCall call)
         {
+            if (call.Name is not ("click" or "point_at")) visionAnswer = null;
             try
             {
                 using var doc = JsonDocument.Parse(string.IsNullOrWhiteSpace(call.Arguments) ? "{}" : call.Arguments);
@@ -581,9 +614,30 @@ internal sealed partial class Desktop
             }
         }
 
+        // Both SSE and buffered replies must stop dependent actions after a failed
+        // prerequisite. Each skipped call still needs its own protocol response.
+        internal sealed class ToolBatch(Func<AgentToolCall, Task<(string, byte[]?)>> execute)
+        {
+            bool failed;
+            internal async Task<(string, byte[]?)> Run(AgentToolCall call)
+            {
+                if (failed && call.Name is not ("observe" or "view_image" or "get_spending"))
+                    return ("Не удалось выполнить шаг: пропущен из-за ошибки ранее в серии. Проверь текущее состояние.", null);
+                var result = await execute(call);
+                failed |= IsToolFailure(result.Item1);
+                return result;
+            }
+        }
+
         static bool IsToolFailure(string output) =>
             output.StartsWith("Ошибка", StringComparison.Ordinal) ||
             (output.StartsWith("exit=", StringComparison.Ordinal) && !output.StartsWith("exit=0", StringComparison.Ordinal)) ||
+            output.StartsWith("Неизвестн", StringComparison.Ordinal) ||
+            output.StartsWith("Найдено несколько", StringComparison.Ordinal) ||
+            output.StartsWith("Укажите ", StringComparison.Ordinal) ||
+            output.StartsWith("Сначала вызовите", StringComparison.Ordinal) ||
+            output.StartsWith("Некорректный", StringComparison.Ordinal) ||
+            output.StartsWith("Управление временно", StringComparison.Ordinal) ||
             output.StartsWith("Не удалось", StringComparison.Ordinal) ||
             output.StartsWith("Не найдено", StringComparison.Ordinal);
 
@@ -608,6 +662,7 @@ internal sealed partial class Desktop
             var uTag = vUsage is { } vu ? $" in={vu.Input} out={vu.Output}" : "";
             AgentTraceLog.Write(desk.isolated,
                 $"    vision [{jobTag}] {vLabel} {vSw.ElapsedMilliseconds}ms img={obsImg.Length / 1024}KB{uTag} q={Short(question, 100)} -> {Short(vText.Replace('\n', ' '), 220)}");
+            visionAnswer = vText;
             return (WithVisionAnswer(obsText, vLabel, vText), null);
         }
 
@@ -634,31 +689,35 @@ internal sealed partial class Desktop
             return (text, null);
         }
 
+        internal static DesktopOverview.WindowInfo[] WindowCandidates(string query,
+            IEnumerable<DesktopOverview.WindowInfo> windows)
+        {
+            if (query.StartsWith("0x", StringComparison.OrdinalIgnoreCase) &&
+                long.TryParse(query[2..], System.Globalization.NumberStyles.HexNumber, null, out var hwnd))
+                return windows.Where(w => w.Handle == (nint)hwnd).ToArray();
+
+            var matches = windows.Where(w => w.Title.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                w.Process.Contains(query, StringComparison.OrdinalIgnoreCase)).ToArray();
+            var exact = matches.Where(w => w.Title.Equals(query, StringComparison.OrdinalIgnoreCase)).ToArray();
+            return exact.Length > 0 ? exact : matches;
+        }
+
         async Task<(string, byte[]?)> ActivateWindow(JsonElement args)
         {
             var query = (OptStr(args, "query") ?? "").Trim();
             if (query.Length == 0) return ("Укажите query (hex HWND или часть заголовка/процесса).", null);
 
             var (displays, windows) = await Task.Run(() => DesktopOverview.Snapshot(desk.Protection), job.Cancellation);
-            DesktopOverview.WindowInfo? target = null;
-
-            if (query.StartsWith("0x", StringComparison.OrdinalIgnoreCase) &&
-                long.TryParse(query[2..], System.Globalization.NumberStyles.HexNumber, null, out var parsedHwnd))
+            var candidates = WindowCandidates(query, windows);
+            if (candidates.Length != 1)
             {
-                target = windows.FirstOrDefault(w => w.Handle == (nint)parsedHwnd);
+                var options = candidates.Length == 0 ? windows.Take(15) : candidates.Take(15);
+                var list = string.Join("\n", options.Select(w => $"- [мон.{w.MonitorIndex}] {w.Process} (0x{w.Handle:X}) — {w.Title}"));
+                return (candidates.Length == 0
+                    ? $"Не найдено открытое окно по запросу «{query}». Открытые окна:\n{list}"
+                    : $"Найдено несколько окон. Сверь заголовок и выбери точный hwnd:\n{list}", null);
             }
-            if (target == null)
-            {
-                var norm = query.ToLowerInvariant();
-                target = windows.FirstOrDefault(w =>
-                    w.Title.Contains(norm, StringComparison.OrdinalIgnoreCase) ||
-                    w.Process.Contains(norm, StringComparison.OrdinalIgnoreCase));
-            }
-            if (target == null)
-            {
-                var list = string.Join("\n", windows.Take(15).Select(w => $"- [мон.{w.MonitorIndex}] {w.Process} (0x{w.Handle:X}) — {w.Title}"));
-                return ($"Не найдено открытое окно по запросу «{query}». Открытые окна:\n{list}", null);
-            }
+            var target = candidates[0];
 
             var permit = await desk.Control.WaitAsync(job, waiting: desk.Waiting);
             if (!desk.Control.Valid(permit)) return ("Управление временно перехвачено пользователем.", null);
@@ -729,6 +788,8 @@ internal sealed partial class Desktop
             }
 
             bool activeNow = Native.GetForegroundWindow() == target.Handle;
+            if (action == "activate" && !activeNow)
+                return ("Не удалось активировать выбранное окно. Проверь список окон и повтори выбор по hwnd.", null);
             var actionNote = action == "activate" ? "Активировано окно" : $"Выполнено ({action}) для окна";
             var header = activeNow
                 ? $"{actionNote} [мон.{target.MonitorIndex}] {target.Process} — {target.Title}."
@@ -743,6 +804,8 @@ internal sealed partial class Desktop
 
         async Task<(string, byte[]?)> CaptureObservation(int? monitor, string? region, bool compact = false, bool captureImage = true)
         {
+            visionAnswer = null;
+            observedWindow = Native.GetForegroundWindow();
             var token = job.Cancellation;
             var displays = Display.All();
             string overview = compact ? "" : await Task.Run(() => DesktopOverview.Describe(desk.Protection, desk.Screen), token);
@@ -966,11 +1029,14 @@ internal sealed partial class Desktop
             }
         }
 
-        Pixel? ResolvePoint(JsonElement args, out Fact? fact, out string desc)
+        internal static Pixel? ResolvePoint(JsonElement args, Inspection? lastState, Box lastArea,
+            string? visionAnswer, out Fact? fact, out string desc)
         {
             fact = null;
             desc = "";
             var target = OptStr(args, "target")?.Trim();
+            var x = OptDouble(args, "x");
+            var y = OptDouble(args, "y");
             if (!string.IsNullOrEmpty(target))
             {
                 if (lastState != null)
@@ -983,15 +1049,24 @@ internal sealed partial class Desktop
                         return fact.Rect.Center;
                     }
                 }
-                // Never silently fall back to (0,0) when an explicit #N target was requested and not found.
-                return null;
+                // A descriptive pseudo-tag is recoverable only when BOTH the caption
+                // and coordinates match one point in the most recent vision answer.
+                // A stale numeric reference must never turn into a coordinate click.
+                if (visionAnswer == null || !target.StartsWith('#') || x == null || y == null ||
+                    x == 0 && y == 0) return null;
+                var name = target[1..].Trim();
+                if (name.Length == 0 || char.IsDigit(name[0])) return null;
+                var matches = Regex.Matches(visionAnswer,
+                    @"«([^»\r\n]+)»\s*(?:->|→)\s*click\(\s*x\s*=\s*(\d{1,4})\s*,\s*y\s*=\s*(\d{1,4})\s*\)",
+                    RegexOptions.IgnoreCase | RegexOptions.NonBacktracking)
+                    .Where(m => name.Equals(m.Groups[1].Value.Trim(), StringComparison.OrdinalIgnoreCase)).Take(2).ToArray();
+                if (matches.Length != 1 || !int.TryParse(matches[0].Groups[2].Value, out var vx) || vx != x ||
+                    !int.TryParse(matches[0].Groups[3].Value, out var vy) || vy != y) return null;
             }
-            var x = OptDouble(args, "x");
-            var y = OptDouble(args, "y");
-            if (x is { } nx && y is { } ny && lastArea.Area > 0)
+            if (x is >= 0 and <= 1000 && y is >= 0 and <= 1000 && lastArea.Area > 0)
             {
-                int ix = Math.Clamp((int)Math.Round(nx), 0, 1000);
-                int iy = Math.Clamp((int)Math.Round(ny), 0, 1000);
+                int ix = (int)Math.Round(x.Value);
+                int iy = (int)Math.Round(y.Value);
                 var mapped = ScreenPath.Parse(ActionKind.Tap, "auto", $"{ix},{iy}", lenient: true)?.Map(lastArea);
                 if (mapped is [var pt])
                 {
@@ -1002,11 +1077,29 @@ internal sealed partial class Desktop
             return null;
         }
 
+        static bool StillAtPoint(Fact fact, Pixel point)
+        {
+            try
+            {
+                var current = fact.Source.Current;
+                if (!current.IsEnabled || current.IsOffscreen || current.IsPassword ||
+                    !current.BoundingRectangle.Contains(point.X, point.Y)) return false;
+                var name = Privacy.Clean(current.Name);
+                if (fact.Kind == "Hyperlink" && fact.Value.Length > 0 &&
+                    fact.Source.GetCurrentPropertyValue(ValuePattern.ValueProperty, true) as string != fact.Value)
+                    return false;
+                return fact.Label == (name.Length > 512 ? name[..512] + "…" : name);
+            }
+            catch (Exception ex) when (ex is ElementNotAvailableException or InvalidOperationException or
+                System.Runtime.InteropServices.COMException) { return false; }
+        }
+
         async Task<(string, byte[]?)> DoClick(JsonElement args)
         {
-            var pt = ResolvePoint(args, out _, out var desc);
+            var pt = ResolvePoint(args, lastState, lastArea, visionAnswer, out var fact, out var desc);
+            visionAnswer = null;
             if (pt is not { } point)
-                return ("Не удалось определить цель для клика. Укажите валидный target='#N' из последнего observe или координаты x,y (0..1000).", null);
+                return ("Не удалось определить цель. Сверь #N со свежим списком или передай target=\"\" и проверенные x,y в 0..1000.", null);
 
             var buttonStr = (OptStr(args, "button") ?? "left").Trim().ToLowerInvariant();
             int count = OptInt(args, "count") ?? 1;
@@ -1018,34 +1111,84 @@ internal sealed partial class Desktop
             };
 
             var permit = await desk.Control.WaitAsync(job, waiting: desk.Waiting);
+            if (fact?.Overlay == "desktop-covered")
+                return ("Не удалось нажать скрытый элемент рабочего стола. Сначала покажи рабочий стол.", null);
+            if (fact != null && fact.Overlay is not ("taskbar" or "desktop") &&
+                !await Read(job, () => StillAtPoint(fact, point)))
+                return ("Не удалось подтвердить элемент на прежнем месте. Проверь обновлённый список перед повтором.", null);
+            if (observedWindow != Native.GetForegroundWindow())
+                return ("Не удалось выполнить клик: с момента наблюдения сменилось окно. Вызови observe.", null);
             var sent = desk.Input.ClickDirect(permit, point, op);
-            if (sent == Dispatch.Blocked)
-                return ("Клик не выполнен (перехвачено управлением пользователя).", null);
+            if (sent != Dispatch.Submitted)
+                return ("Не удалось завершить клик. Проверь состояние окна.", null);
             desk.VoiceTrace.Dispatch(job);
             desk.Trace?.Invoke("native-click");
             await Task.Delay(50, job.Cancellation);
             return ($"Выполнен клик ({buttonStr}, count={count}) по {desc} [{point.X},{point.Y}].", null);
         }
 
+        // Check a copied identifier literally. Generated text, search terms and
+        // previous tool arguments do not establish the identity of an existing item.
+        internal static bool KnownIdentifier(string value, string request, IEnumerable<AgentMessage> history)
+        {
+            if (string.IsNullOrWhiteSpace(value) || value.Contains(Privacy.Hidden)) return false;
+            static bool Separator(char c) => char.IsWhiteSpace(c) || c is '"' or '\'' or '«' or '»' or
+                '(' or ')' or '[' or ']' or '{' or '}' or ',' or ';' or '=' or '\x60';
+            bool Found(string source)
+            {
+                int start = 0;
+                int index;
+                while ((index = source.IndexOf(value, start, StringComparison.Ordinal)) >= 0)
+                {
+                    int end = index + value.Length;
+                    if ((index == 0 || Separator(source[index - 1])) &&
+                        (end == source.Length || Separator(source[end]) ||
+                        (source[end] is '.' or '!' or '?' && end == source.Length - 1))) return true;
+                    start = index + 1;
+                }
+                return false;
+            }
+            return Found(request) || history.Any(m => m.Role == AgentRole.ToolResult &&
+                !IsToolFailure(m.Text) && Found(m.Text));
+        }
+
+        internal static bool InputComplete(string text, Typed typed) =>
+            !typed.Partial && typed.Count == text.Replace("\r\n", "\n").Length;
+
         async Task<(string, byte[]?)> DoType(JsonElement args)
         {
             var text = OptStr(args, "text") ?? "";
             bool enter = OptBool(args, "press_enter") == true;
-            try
-            {
-                if (AutomationElement.FocusedElement is { Current.IsPassword: true })
-                    return ("Активное поле защищено паролем — ввод запрещён.", null);
-            }
-            catch { }
-
+            var purpose = OptStr(args, "purpose");
+            if (purpose is not ("text" or "search" or "identifier"))
+                return ("Укажите purpose для ввода: text — текст, search — поиск, identifier — точное значение существующего объекта.", null);
+            if (purpose == "identifier" && !KnownIdentifier(text, goal, messages))
+                return ("Не удалось подтвердить точное значение. Найди объект в списке или через поиск, сверь владельца и скопируй точное имя из результата.", null);
             var permit = await desk.Control.WaitAsync(job, waiting: desk.Waiting);
-            var typed = await desk.Input.TypeDirect(permit, text, () => desk.Control.Valid(permit));
-            if (typed.Count == 0 && text.Length > 0)
-                return ("Не удалось ввести текст.", null);
+            var window = Native.GetForegroundWindow();
+            var field = Fields.KeyFocus(window);
+            var focus = AutomationElement.FocusedElement;
+            if (focus is { Current.IsPassword: true })
+                return ("Не удалось ввести текст: поле защищено паролем.", null);
+            var kind = focus?.Current.ControlType;
+            if (window == 0 || field == 0 && focus == null ||
+                focus != null && (!focus.Current.IsEnabled || kind == ControlType.Button ||
+                kind == ControlType.TabItem || kind == ControlType.Hyperlink ||
+                focus.GetCurrentPropertyValue(ValuePattern.IsReadOnlyProperty, true) is true))
+                return ("Не удалось подтвердить фокус в поле ввода. Сначала выбери нужное поле.", null);
+            bool Ready() => desk.Control.Valid(permit) && Native.GetForegroundWindow() == window &&
+                (field == 0 || Fields.KeyFocus(window) == field);
+            var typed = await desk.Input.TypeDirect(permit, text, Ready);
+            if (!InputComplete(text, typed))
+                return ($"Не удалось завершить ввод ({typed.Count} симв.). Проверь содержимое поля перед повтором.", null);
             if (enter)
             {
                 await Task.Delay(30, job.Cancellation);
-                desk.Input.ShortcutDirect(permit, new KeyChord(0x0D, false, false, false));
+                if (!Ready() || focus != null && (AutomationElement.FocusedElement is not { } current ||
+                    !Automation.Compare(focus, current)))
+                    return ("Не удалось подтвердить фокус. Enter не нажат. Проверь введённый текст.", null);
+                if (desk.Input.ShortcutDirect(permit, new KeyChord(0x0D, false, false, false)) != Dispatch.Submitted)
+                    return ("Не удалось подтвердить отправку. Проверь фокус и введённый текст до повтора.", null);
             }
             desk.VoiceTrace.Dispatch(job);
             desk.Trace?.Invoke("native-type");
@@ -1061,8 +1204,8 @@ internal sealed partial class Desktop
 
             var permit = await desk.Control.WaitAsync(job, waiting: desk.Waiting);
             var sent = desk.Input.ShortcutDirect(permit, chord);
-            if (sent == Dispatch.Blocked)
-                return ("Нажатие клавиши не выполнено.", null);
+            if (sent != Dispatch.Submitted)
+                return ("Не удалось завершить нажатие клавиши. Проверь состояние окна.", null);
             desk.VoiceTrace.Dispatch(job);
             desk.Trace?.Invoke("native-key");
             await Task.Delay(50, job.Cancellation);
@@ -1085,8 +1228,8 @@ internal sealed partial class Desktop
 
             var permit = await desk.Control.WaitAsync(job, waiting: desk.Waiting);
             var sent = await desk.Input.TracePathDirect(permit, dense, () => desk.Control.Valid(permit), drawing: stroke);
-            if (sent == Dispatch.Blocked)
-                return ("Перетаскивание не выполнено.", null);
+            if (sent != Dispatch.Submitted)
+                return ("Не удалось завершить перетаскивание. Проверь состояние окна.", null);
             desk.VoiceTrace.Dispatch(job);
             desk.Trace?.Invoke("native-drag");
             await Task.Delay(50, job.Cancellation);
@@ -1119,7 +1262,7 @@ internal sealed partial class Desktop
 
         async Task<(string, byte[]?)> DoPoint(JsonElement args)
         {
-            var pt = ResolvePoint(args, out var fact, out var desc);
+            var pt = ResolvePoint(args, lastState, lastArea, visionAnswer, out var fact, out var desc);
             if (pt is not { } point)
                 return ("Не удалось определить цель для подсказки.", null);
             var note = OptStr(args, "note") ?? (fact?.Label ?? "");

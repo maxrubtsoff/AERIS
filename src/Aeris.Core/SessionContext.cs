@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace Aeris.Core;
 
@@ -29,6 +30,16 @@ public sealed class SessionContext(Boundaries boundaries)
     public string Status { get { lock (sync) return status; } }
     public Surface? CurrentWindow { get { lock (sync) return currentWindow is { } s && boundaries.Allows(s) ? s : null; } }
     public int EntryCount { get { lock (sync) return entries.Count; } }
+
+    // Stop cancels the job but keeps the session open. An explicit correction can
+    // therefore arrive as the first revision of the next job.
+    public bool IsCorrection(string text)
+    {
+        lock (sync)
+            return activeGoal.Length > 0 && Regex.IsMatch(text,
+                @"^\s*(?:поправка\b|я имею в виду\b|(?:нет[, ]+)?не\s+[^!?\r\n]{1,120}?[ ,]+а\s+\S)",
+                RegexOptions.IgnoreCase | RegexOptions.NonBacktracking);
+    }
 
     bool Allowed(Surface? source) => source is not { } s || boundaries.Allows(s);
 
@@ -186,7 +197,7 @@ public sealed class SessionContext(Boundaries boundaries)
                     sb.Append("Поправки: ").AppendLine(string.Join(" | ", corrections));
             }
             if (lastTarget.Length > 0 && Allowed(lastTargetSource))
-                sb.Append("Последний объект: ").AppendLine(lastTarget);
+                sb.Append("Аргументы прошлого действия: ").AppendLine(lastTarget);
             var activeNotes = notes.Where(n => Allowed(n.Source)).ToArray();
             if (activeNotes.Length > 0)
             {
@@ -198,7 +209,10 @@ public sealed class SessionContext(Boundaries boundaries)
             if (allowed.Length > 0)
             {
                 sb.AppendLine("Недавние шаги:");
-                foreach (var e in allowed)
+                // Fit the newest entries first, then render in chronological order.
+                var lines = new Stack<string>();
+                int remaining = maxChars - sb.Length - 350;
+                foreach (var e in allowed.Reverse())
                 {
                     var tag = e.Kind switch
                     {
@@ -209,9 +223,11 @@ public sealed class SessionContext(Boundaries boundaries)
                         _ => "Окно"
                     };
                     var line = $"- {tag}: {e.Text}\n";
-                    if (sb.Length + line.Length > maxChars - 350) break;
-                    sb.Append(line);
+                    if (line.Length > remaining) break;
+                    lines.Push(line);
+                    remaining -= line.Length;
                 }
+                foreach (var line in lines) sb.Append(line);
             }
         }
         if (recentScreenEvents != null)

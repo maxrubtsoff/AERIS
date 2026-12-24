@@ -188,7 +188,7 @@ internal sealed partial class Desktop
         if (nativePreview is not { } prior || prior.Id != job.Id) return null;
         nativePreview = null;
         if (prior.Session != SessionId || prior.Route != Options.Cloud ||
-            Commands.Normalize(prior.Goal) != Commands.Normalize(goal))
+            !string.Equals(prior.Goal.Trim(), goal.Trim(), StringComparison.Ordinal))
         {
             prior.Retire(cancel: true);
             Trace?.Invoke("native-preview-discarded");

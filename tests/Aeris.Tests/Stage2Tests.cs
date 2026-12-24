@@ -3,6 +3,28 @@ namespace Aeris.Tests;
 public class Stage2Tests
 {
     [Fact]
+    public void ExplicitCorrectionCanResumeAnInterruptedTaskAndNewestStepsSurviveTrimming()
+    {
+        var session = new SessionContext(new Boundaries());
+        const string correction = "Не alpha.txt, а beta.txt";
+        Assert.False(session.IsCorrection(correction));
+        session.RecordUser("Покажи свойства файла alpha.txt");
+        Assert.True(session.IsCorrection(correction));
+        Assert.False(session.IsCorrection("Составь письмо, а потом покажи его"));
+        session.RecordUser(correction, session.IsCorrection(correction));
+        for (int i = 0; i < 10; i++)
+            session.RecordAction("click", "список", $"строка {i} " + new string('я', 120));
+        var prompt = session.ForPrompt(maxChars: 1100);
+        Assert.Contains("Покажи свойства файла", prompt);
+        Assert.Contains(correction, prompt);
+        Assert.Contains("строка 9", prompt);
+        Assert.DoesNotContain("строка 0", prompt);
+        Assert.True(prompt.IndexOf("строка 8", StringComparison.Ordinal) < prompt.IndexOf("строка 9", StringComparison.Ordinal));
+        session.Clear();
+        Assert.False(session.IsCorrection(correction));
+    }
+
+    [Fact]
     public void SessionContextPreservesGoalCorrectionsActionsAndClearsOnEndOrExclusion()
     {
         var boundaries = new Boundaries();

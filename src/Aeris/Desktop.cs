@@ -520,8 +520,9 @@ internal sealed partial class Desktop : IDisposable
         if (preview != null && preview.Id != expectedPreviewId || nativePreview != null && nativePreview.Id != expectedPreviewId)
             DropPreview();
         if (BeginCommand(segment, taskId) is not { } job) { DropPreview(); return; }
-        History.Remember(Speaker.User, body);
-        Session.RecordUser(body, isCorrection: job.Revision > 1, Workspace.Identify(target)?.Surface);
+        bool correction = job.Revision > 1 || Session.IsCorrection(body);
+        History.Remember(correction ? Speaker.Correction : Speaker.User, body);
+        Session.RecordUser(body, correction, Workspace.Identify(target)?.Surface);
         spokenRequest = (job, body, null);
         if (LastTaskId != job.Id) PreviousTaskId = LastTaskId;
         LastTaskId = job.Id;
