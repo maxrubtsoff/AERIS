@@ -28,11 +28,11 @@
 
 Just speak naturally — AERIS understands what's on your screen and completes multi-step tasks across any Windows app:
 
-- **“Open Chrome, find a picture of mountains, and send it to my Saved Messages in Telegram.”**
-- **“Turn the volume down to 30%, mute my mic, and move this window to the second monitor.”**
-- **“Summarize the latest news on this topic and put a clean report on my Desktop.”**
-- **“Look at my screen and tell me where the export button is.”**
-- **“Open Word, draft a structured report, and format it cleanly.”**
+- **Smart multi-monitor window layout:** *“Snap my editor to the left, put the browser on the right, and move the messenger to the second monitor.”*
+- **Email & message drafts:** *“Open my mail, draft a polite reply to the latest email, and leave it open so I can review and send.”*
+- **Visual guidance on screen:** *“Point on the screen where the export button or setting is hidden in this app.”*
+- **Hands-free PC control:** *“Lower the volume to 20%, pause the video, and turn off Bluetooth.”*
+- **Cross-app workflows in one phrase:** *“Check the latest exchange rate, save the chart, and send it to a colleague on Telegram.”*
 
 No macros. No pre-recorded scripts. AERIS adapts to whatever app is open on your computer.
 
