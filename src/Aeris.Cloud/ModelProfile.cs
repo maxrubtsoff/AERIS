@@ -24,7 +24,9 @@ public sealed record ModelProfile(string Id, ModelApi Api, string Url,
             value.Contains('\\') || !Uri.TryCreate(value, UriKind.Absolute, out var uri) ||
             uri.UserInfo.Length != 0 || uri.Fragment.Length != 0 || uri.Query.Length != 0 ||
             uri.Scheme != "https" && !(uri.Scheme == "http" && IsLocal(uri)))
-            throw new FormatException("Укажите полный HTTPS-адрес API без логина, параметров и фрагмента. HTTP доступен только на этом компьютере.");
+            throw new FormatException(CloudLocale.T(
+                "Укажите полный HTTPS-адрес API без логина, параметров и фрагмента. HTTP доступен только на этом компьютере.",
+                "Enter a full HTTPS API URL without credentials, query parameters, or fragments. HTTP is allowed on localhost only."));
         return uri;
     }
 
@@ -33,14 +35,20 @@ public sealed record ModelProfile(string Id, ModelApi Api, string Url,
         if (!Enum.IsDefined(Api) || string.IsNullOrWhiteSpace(Id) || Id.Length > 200 ||
             Id.StartsWith("sk-", StringComparison.OrdinalIgnoreCase) ||
             !Id.All(c => char.IsAsciiLetterOrDigit(c) || "-_./:@+".Contains(c)))
-            throw new FormatException("Проверьте протокол и ID модели. Ключ вводится в отдельном поле.");
+            throw new FormatException(CloudLocale.T(
+                "Проверьте протокол и ID модели. Ключ вводится в отдельном поле.",
+                "Check the API protocol and model ID. Enter the API key in its separate field."));
         if (Api == ModelApi.GeminiLive && (Url != "" || Id.Contains('/') || !Vision || JsonMode))
-            throw new FormatException("Укажите ID модели Gemini Live без префикса models/.");
+            throw new FormatException(CloudLocale.T(
+                "Укажите ID модели Gemini Live без префикса models/.",
+                "Enter the Gemini Live model ID without the models/ prefix."));
         if (ServiceTier is not (null or "" or "default" or "fast" or "auto" or "flex"))
-            throw new FormatException("Недопустимый service_tier профиля.");
+            throw new FormatException(CloudLocale.T("Недопустимый service_tier профиля.", "Invalid profile service_tier."));
         if (InputUsd is < 0 or > 10000 || OutputUsd is < 0 or > 10000 ||
             !Local && !UseChatGptOAuth && InputUsd + OutputUsd == 0)
-            throw new FormatException("Укажите цены в USD за миллион токенов. Два нуля допустимы для локального сервера или подписки ChatGPT.");
+            throw new FormatException(CloudLocale.T(
+                "Укажите цены в USD за миллион токенов. Два нуля допустимы для локального сервера или подписки ChatGPT.",
+                "Enter USD prices per million tokens. Zero is allowed for local servers or a ChatGPT subscription."));
     }
 
     internal decimal Cost(int input, int output) => input * InputUsd + output * OutputUsd;

@@ -168,7 +168,9 @@ internal sealed partial class Desktop
         internal async Task<Report> Run()
         {
             if (goal.Contains(Privacy.Hidden) || goal.Length > 12000)
-                return new("Не могу передать поручение целиком. Уберите скрытые данные или сократите текст.");
+                return new(AppLocale.T(
+                    "Не могу передать поручение целиком. Уберите скрытые данные или сократите текст.",
+                    "Cannot send the full request. Remove sensitive data or shorten the text."));
 
             long sttMs = desk.lastEndpointTick > 0 ? Math.Clamp(Environment.TickCount64 - desk.lastEndpointTick, 0, 30_000) : -1;
             string sttTag = sttMs >= 0 ? $" stt={sttMs}ms" : "";
@@ -288,9 +290,9 @@ internal sealed partial class Desktop
                         reconnecting = true;
                         continue;
                     }
-                    catch (Declined) { streamChannel.Writer.TryComplete(); AgentTraceLog.Write(desk.isolated, $"=== END [{jobTag}] declined ==="); return new("Платный запрос отменён."); }
-                    catch (LimitException limit) { streamChannel.Writer.TryComplete(); AgentTraceLog.Write(desk.isolated, $"=== END [{jobTag}] limit ==="); return new(limit.Message + " Новые запросы приостановлены."); }
-                    catch (AccountingException) { streamChannel.Writer.TryComplete(); AgentTraceLog.Write(desk.isolated, $"=== END [{jobTag}] accounting-error ==="); return new("Не удалось сверить расходы. Запросы приостановлены."); }
+                    catch (Declined) { streamChannel.Writer.TryComplete(); AgentTraceLog.Write(desk.isolated, $"=== END [{jobTag}] declined ==="); return new(AppLocale.T("Платный запрос отменён.", "Paid request cancelled.")); }
+                    catch (LimitException limit) { streamChannel.Writer.TryComplete(); AgentTraceLog.Write(desk.isolated, $"=== END [{jobTag}] limit ==="); return new(limit.Message + AppLocale.T(" Новые запросы приостановлены.", " New requests are paused.")); }
+                    catch (AccountingException) { streamChannel.Writer.TryComplete(); AgentTraceLog.Write(desk.isolated, $"=== END [{jobTag}] accounting-error ==="); return new(AppLocale.T("Не удалось сверить расходы. Запросы приостановлены.", "Failed to verify spending log. Requests are paused.")); }
                     catch
                     {
                         streamChannel.Writer.TryComplete();
@@ -306,7 +308,7 @@ internal sealed partial class Desktop
                 if (reply.ToolCalls is not { Length: > 0 } calls)
                 {
                     var finalText = string.IsNullOrWhiteSpace(reply.Text)
-                        ? "Не получил подтверждения результата от модели."
+                        ? AppLocale.T("Не получил подтверждения результата от модели.", "Did not receive a confirmed result from the model.")
                         : reply.Text.Trim();
                     string costTag = "";
                     if (!desk.isolated)
@@ -416,7 +418,9 @@ internal sealed partial class Desktop
                     if (consecutiveStalls >= MaxConsecutiveStalls)
                     {
                         AgentTraceLog.Write(desk.isolated, $"=== STALL [{jobTag}] turn={turn + 1} tools={executedTools} ===");
-                        return new("Не удалось продвинуться дальше: повторяется одно и то же действие без изменений.") { CheckedSteps = executedTools };
+                        return new(AppLocale.T(
+                            "Не удалось продвинуться дальше: повторяется одно и то же действие без изменений.",
+                            "Could not make progress: the same action repeated without any change.")) { CheckedSteps = executedTools };
                     }
                 }
                 else
@@ -427,7 +431,7 @@ internal sealed partial class Desktop
             }
 
             AgentTraceLog.Write(desk.isolated, $"=== LIMIT [{jobTag}] maxTurns={MaxTurns} tools={executedTools} ===");
-            return new("Достигнут лимит шагов на одно поручение.") { CheckedSteps = executedTools };
+            return new(AppLocale.T("Достигнут лимит шагов на одно поручение.", "Step limit reached for this request.")) { CheckedSteps = executedTools };
         }
 
         static string? BuildTurnSignature(AgentToolCall[] calls, List<AgentMessage> messages, bool failed)
@@ -575,18 +579,22 @@ internal sealed partial class Desktop
                 var args = doc.RootElement;
                 ShowProgress(call.Name switch
                 {
-                    "activate_window" => $"Переключаюсь на «{Short(OptStr(args, "query") ?? "окно", 40)}»…",
-                    "web_search" => "Ищу в интернете…",
-                    "shell" => "Выполняю команду…",
-                    "observe" => "Смотрю экран…",
-                    "view_image" => "Проверяю изображение…",
-                    "click" or "type_text" or "press_key" or "drag" or "scroll" => "Действую в окне…",
-                    "get_spending" => "Проверяю расходы…",
-                    "system_device" => "Настраиваю устройство…",
-                    "clipboard" => "Работаю с буфером обмена…",
-                    "launch_app" => $"Запускаю «{Short(OptStr(args, "query") ?? "программу", 36)}»…",
-                    "fetch_url" => "Загружаю данные…",
-                    _ => "Работаю…"
+                    "activate_window" => AppLocale.T(
+                        $"Переключаюсь на «{Short(OptStr(args, "query") ?? "окно", 40)}»…",
+                        $"Switching to \"{Short(OptStr(args, "query") ?? "window", 40)}\"…"),
+                    "web_search" => AppLocale.T("Ищу в интернете…", "Searching the web…"),
+                    "shell" => AppLocale.T("Выполняю команду…", "Running command…"),
+                    "observe" => AppLocale.T("Смотрю экран…", "Looking at screen…"),
+                    "view_image" => AppLocale.T("Проверяю изображение…", "Inspecting image…"),
+                    "click" or "type_text" or "press_key" or "drag" or "scroll" => AppLocale.T("Действую в окне…", "Interacting with window…"),
+                    "get_spending" => AppLocale.T("Проверяю расходы…", "Checking spending…"),
+                    "system_device" => AppLocale.T("Настраиваю устройство…", "Adjusting device…"),
+                    "clipboard" => AppLocale.T("Работаю с буфером обмена…", "Accessing clipboard…"),
+                    "launch_app" => AppLocale.T(
+                        $"Запускаю «{Short(OptStr(args, "query") ?? "программу", 36)}»…",
+                        $"Launching \"{Short(OptStr(args, "query") ?? "app", 36)}\"…"),
+                    "fetch_url" => AppLocale.T("Загружаю данные…", "Fetching data…"),
+                    _ => AppLocale.T("Работаю…", "Working…")
                 });
                 return call.Name switch
                 {

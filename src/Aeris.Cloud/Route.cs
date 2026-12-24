@@ -5,7 +5,7 @@ using System.Text.Json;
 
 namespace Aeris.Cloud;
 
-public sealed class OfflineException(bool temporary) : Exception("Нет доступной разрешённой модели.")
+public sealed class OfflineException(bool temporary) : Exception(CloudLocale.T("Нет доступной разрешённой модели.", "No allowed model is available."))
 {
     public bool Temporary { get; } = temporary;
     public HttpStatusCode? Status { get; init; }
@@ -13,15 +13,17 @@ public sealed class OfflineException(bool temporary) : Exception("Нет дос�
 
     public string Describe(string provider) => Status switch
     {
-        HttpStatusCode.Unauthorized => $"{provider} не принял ключ API (HTTP 401).",
-        HttpStatusCode.PaymentRequired => $"{provider} отклонил запрос из-за оплаты или лимита (HTTP 402).",
-        HttpStatusCode.Forbidden => $"{provider} запретил доступ (HTTP 403). Проверьте доступ к сервису из этой сети и права аккаунта.",
-        HttpStatusCode.ProxyAuthenticationRequired => "Прокси не принял логин или пароль (HTTP 407).",
-        HttpStatusCode.TooManyRequests => $"{provider} ограничил частоту запросов (HTTP 429).",
-        HttpStatusCode.BadRequest when !string.IsNullOrWhiteSpace(Detail) => $"{provider} вернул HTTP 400: {Detail}",
-        { } code => $"{provider} вернул ошибку HTTP {(int)code}.",
-        null when !string.IsNullOrWhiteSpace(Detail) => $"Модель не ответила ({Detail}).",
-        null => "Разрешённые модели недоступны."
+        HttpStatusCode.Unauthorized => CloudLocale.T($"{provider} не принял ключ API (HTTP 401).", $"{provider} rejected the API key (HTTP 401)."),
+        HttpStatusCode.PaymentRequired => CloudLocale.T($"{provider} отклонил запрос из-за оплаты или лимита (HTTP 402).", $"{provider} rejected the request due to billing or quota (HTTP 402)."),
+        HttpStatusCode.Forbidden => CloudLocale.T(
+            $"{provider} запретил доступ (HTTP 403). Проверьте доступ к сервису из этой сети и права аккаунта.",
+            $"{provider} denied access (HTTP 403). Check network access and account permissions."),
+        HttpStatusCode.ProxyAuthenticationRequired => CloudLocale.T("Прокси не принял логин или пароль (HTTP 407).", "Proxy rejected username or password (HTTP 407)."),
+        HttpStatusCode.TooManyRequests => CloudLocale.T($"{provider} ограничил частоту запросов (HTTP 429).", $"{provider} rate-limited the request (HTTP 429)."),
+        HttpStatusCode.BadRequest when !string.IsNullOrWhiteSpace(Detail) => CloudLocale.T($"{provider} вернул HTTP 400: {Detail}", $"{provider} returned HTTP 400: {Detail}"),
+        { } code => CloudLocale.T($"{provider} вернул ошибку HTTP {(int)code}.", $"{provider} returned HTTP error {(int)code}."),
+        null when !string.IsNullOrWhiteSpace(Detail) => CloudLocale.T($"Модель не ответила ({Detail}).", $"Model did not respond ({Detail})."),
+        null => CloudLocale.T("Разрешённые модели недоступны.", "No allowed models are available.")
     };
 }
 

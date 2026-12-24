@@ -31,25 +31,25 @@ internal sealed partial class Desktop
             return Report.Cancelled with { LocalOnly = true, EditedOverlay = true };
         if (edit.Target == AnnotationTarget.Marker)
         {
-            if (!Marker.Edit(edit, Screen)) return new("На этом экране уже нет пометки.");
+            if (!Marker.Edit(edit, Screen)) return new(AppLocale.T("На этом экране уже нет пометки.", "There is no marker on this screen."));
             annotationRevision++;
         }
         else if (edit.Action == AnnotationAction.Hide) HideText();
         else
         {
             if (lastMessage == null && edit.Caption == null && CurrentCard == null)
-                return new("Нет надписи для изменения.");
+                return new(AppLocale.T("Нет надписи для изменения.", "There is no overlay note to edit."));
             if (edit.Action == AnnotationAction.Cursor)
             {
                 var cursor = Native.Cursor();
-                if (!Screen.Work.Contains(cursor)) return new("Курсор находится за пределами рабочего экрана.");
+                if (!Screen.Work.Contains(cursor)) return new(AppLocale.T("Курсор находится за пределами рабочего экрана.", "The cursor is outside the active display."));
                 PinText(cursor);
             }
             if (edit.Action == AnnotationAction.Reset) notificationPosition = null;
             textStyle = textStyle.Apply(edit);
             if (edit.Caption is { } caption)
             {
-                const string heading = "Надпись AERIS";
+                string heading = AppLocale.T("Надпись AERIS", "AERIS Note");
                 RememberCard(caption, heading);
                 Message(caption, heading);
             }

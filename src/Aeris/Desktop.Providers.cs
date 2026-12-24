@@ -249,10 +249,12 @@ internal sealed partial class Desktop
             {
                 if (closed || job.Cancellation.IsCancellationRequested || !Active || SessionId != session) return;
                 ProviderChanged?.Invoke(next.Kind);
-                string message = next == order[0] ? $"Снова работаю с {cloud.Label(next)}." :
-                    $"{cloud.Label(previous)} недоступна. Перехожу на {cloud.Label(next)}.";
-                Panel.ProviderStatus.Text = next == order[0] ? $"Снова на основной модели · {cloud.Label(next)}" :
-                    $"Резервная модель · {cloud.Label(next)}";
+                string message = next == order[0]
+                    ? AppLocale.T($"Снова работаю с {cloud.Label(next)}.", $"Back to {cloud.Label(next)}.")
+                    : AppLocale.T($"{cloud.Label(previous)} недоступна. Перехожу на {cloud.Label(next)}.", $"{cloud.Label(previous)} is unavailable. Switching to {cloud.Label(next)}.");
+                Panel.ProviderStatus.Text = next == order[0]
+                    ? AppLocale.T($"Снова на основной модели · {cloud.Label(next)}", $"Back to primary model · {cloud.Label(next)}")
+                    : AppLocale.T($"Резервная модель · {cloud.Label(next)}", $"Fallback model · {cloud.Label(next)}");
                 Panel.ProviderStatus.Visibility = System.Windows.Visibility.Visible;
                 Message(message);
                 Trace?.Invoke("provider");
@@ -281,14 +283,18 @@ internal sealed partial class Desktop
     {
         var cloud = Options.Cloud;
         string providerName = cloud.Order.Count() == 1 && cloud.Profile(cloud.Primary) == OpenRouter.Qwen4
-            ? "OpenRouter" : "Сервис модели";
-        string reason = failure?.Describe(providerName) ?? "Разрешённые модели недоступны.";
-        string message = receipt ? "Нет связи. Команда отправки уже передана. Дождусь сети и проверю квитанцию. Повторять отправку не буду." :
-            PlannerOnline ? reason + " Сохранил ход работы." +
-                (transient ? "" : " Когда доступ восстановится, нажмите «Проверить связь».") :
-            "Нет связи. Сохраню ход работы и дождусь сети.";
+            ? "OpenRouter" : AppLocale.T("Сервис модели", "Model service");
+        string reason = failure?.Describe(providerName) ?? AppLocale.T("Разрешённые модели недоступны.", "No allowed models are available.");
+        string message = receipt
+            ? AppLocale.T(
+                "Нет связи. Команда отправки уже передана. Дождусь сети и проверю квитанцию. Повторять отправку не буду.",
+                "Connection lost. The send action was already submitted. Waiting for connection to check confirmation without retrying.")
+            : PlannerOnline
+                ? reason + AppLocale.T(" Сохранил ход работы.", " Progress saved.") +
+                  (transient ? "" : AppLocale.T(" Когда доступ восстановится, нажмите «Проверить связь».", " Click \"Check connection\" once access is restored."))
+                : AppLocale.T("Нет связи. Сохраню ход работы и дождусь сети.", "Offline. Progress saved; waiting for connection.");
         if (transient && requireRecovery)
-            message += " После повторного сбоя дождусь восстановления доступа или вашей команды.";
+            message += AppLocale.T(" После повторного сбоя дождусь восстановления доступа или вашей команды.", " After a repeated failure, waiting for access to recover or your input.");
         var resume = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         await Control.WaitAsync(job, true);
         job.Cancellation.ThrowIfCancellationRequested();
@@ -296,7 +302,9 @@ internal sealed partial class Desktop
         NetworkStatus();
         Message(message);
         Panel.Choices.Children.Clear();
-        Choice(receipt ? "Проверить квитанцию сейчас" : "Проверить связь", () => resume.TrySetResult());
+        Choice(receipt
+            ? AppLocale.T("Проверить квитанцию сейчас", "Check confirmation now")
+            : AppLocale.T("Проверить связь", "Check connection"), () => resume.TrySetResult());
         Trace?.Invoke(receipt ? "await-receipt" : "offline");
         if (!transient) await resume.Task.WaitAsync(job.Cancellation);
         bool observedDown = receipt ? !Connected : !PlannerOnline;
@@ -316,7 +324,9 @@ internal sealed partial class Desktop
         job.Cancellation.ThrowIfCancellationRequested();
         Panel.Choices.Children.Clear();
         NetworkStatus();
-        Message(receipt ? "Проверяю квитанцию в исходном окне." : "Проверяю состояние задачи перед продолжением.");
+        Message(receipt
+            ? AppLocale.T("Проверяю квитанцию в исходном окне.", "Checking confirmation in the original window.")
+            : AppLocale.T("Проверяю состояние задачи перед продолжением.", "Checking task state before continuing."));
         Trace?.Invoke("reconnect");
     }
 
@@ -406,10 +416,12 @@ internal sealed partial class Desktop
             {
                 if (closed || job.Cancellation.IsCancellationRequested || !Active || SessionId != session) return;
                 ProviderChanged?.Invoke(next.Kind);
-                string message = next == order[0] ? $"Снова работаю с {cloud.Label(next)}." :
-                    $"{cloud.Label(previous)} недоступна. Перехожу на {cloud.Label(next)}.";
-                Panel.ProviderStatus.Text = next == order[0] ? $"Снова на основной модели · {cloud.Label(next)}" :
-                    $"Резервная модель · {cloud.Label(next)}";
+                string message = next == order[0]
+                    ? AppLocale.T($"Снова работаю с {cloud.Label(next)}.", $"Back to {cloud.Label(next)}.")
+                    : AppLocale.T($"{cloud.Label(previous)} недоступна. Перехожу на {cloud.Label(next)}.", $"{cloud.Label(previous)} is unavailable. Switching to {cloud.Label(next)}.");
+                Panel.ProviderStatus.Text = next == order[0]
+                    ? AppLocale.T($"Снова на основной модели · {cloud.Label(next)}", $"Back to primary model · {cloud.Label(next)}")
+                    : AppLocale.T($"Резервная модель · {cloud.Label(next)}", $"Fallback model · {cloud.Label(next)}");
                 Panel.ProviderStatus.Visibility = System.Windows.Visibility.Visible;
                 Message(message);
                 Trace?.Invoke("provider");
@@ -455,7 +467,9 @@ internal sealed partial class Desktop
             WebSearch: true,
             ReasoningEffort: "none");
         var (reply, _) = await AgentTurnAsync(job,
-            "Найди точную актуальную информацию в интернете по запросу и ответь кратко, структурно и по фактам на русском языке (чистый текст, без длинных ссылок).",
+            AppLocale.T(
+                "Найди точную актуальную информацию в интернете по запросу и ответь кратко, структурно и по фактам на языке запроса (чистый текст, без длинных ссылок).",
+                "Find accurate, up-to-date information on the web for the query and reply concisely with plain text facts in the query's language (no long URLs)."),
             turn, valid);
         return string.IsNullOrWhiteSpace(reply.Text) ? "По запросу ничего не найдено." : reply.Text.Trim();
     }

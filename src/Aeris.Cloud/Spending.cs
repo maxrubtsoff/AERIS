@@ -132,12 +132,13 @@ public sealed class Spending : IAccounting
                 read.Parameters.AddWithValue("$v", value);
                 decimal spent = Convert.ToInt64(read.ExecuteScalar()) / Scale;
                 if (spent >= limit || spent + ticket.Reserve > limit)
-                    throw new LimitException($"Лимит на {period} — {limit:0.#########} USD. " +
-                        $"С учётом резервов уже занято {spent:0.#########} USD.", ticket.Reserve);
+                    throw new LimitException(CloudLocale.T(
+                        $"Лимит на {period} — {limit:0.#########} USD. С учётом резервов уже занято {spent:0.#########} USD.",
+                        $"Spending limit for {period} is {limit:0.#########} USD. {spent:0.#########} USD already used (including held)."), ticket.Reserve);
             }
-            Check(limits.Session, "session=$v", session.ToString("N"), "сеанс");
-            Check(limits.Day, "day=$v", Day(at), "день");
-            Check(limits.Month, "day>=$v", Month(at), "месяц");
+            Check(limits.Session, "session=$v", session.ToString("N"), CloudLocale.T("сеанс", "session"));
+            Check(limits.Day, "day=$v", Day(at), CloudLocale.T("день", "day"));
+            Check(limits.Month, "day>=$v", Month(at), CloudLocale.T("месяц", "month"));
             using var row = db.CreateCommand();
             row.Transaction = tx;
             row.CommandText = """

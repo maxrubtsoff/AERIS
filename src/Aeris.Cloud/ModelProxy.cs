@@ -19,10 +19,12 @@ public sealed class ModelProxy(bool enabled, string scheme, string host, int por
     {
         if (Scheme is not ("http" or "https" or "socks5") || string.IsNullOrWhiteSpace(Host) ||
             Uri.CheckHostName(Host) == UriHostNameType.Unknown || Port is < 1 or > 65535)
-            throw new FormatException("Укажите адрес прокси без протокола и порт от 1 до 65535.");
+            throw new FormatException(CloudLocale.T(
+                "Укажите адрес прокси без протокола и порт от 1 до 65535.",
+                "Enter the proxy host without protocol and a port from 1 to 65535."));
         if (User == null || Password == null || User.Contains(':') ||
             User.Length == 0 && Password.Length != 0 || User.Any(char.IsControl) || Password.Any(char.IsControl))
-            throw new FormatException("Проверьте логин и пароль прокси.");
+            throw new FormatException(CloudLocale.T("Проверьте логин и пароль прокси.", "Check proxy username and password."));
         return new UriBuilder(Scheme, Host, Port).Uri;
     }
 
@@ -43,7 +45,7 @@ public sealed class ModelProxy(bool enabled, string scheme, string host, int por
         _ = Address();
         byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(this);
         try { return Convert.ToBase64String(ProtectedData.Protect(bytes, null, DataProtectionScope.CurrentUser)); }
-        catch (CryptographicException) { throw new IOException("Не удалось защитить настройки прокси."); }
+        catch (CryptographicException) { throw new IOException(CloudLocale.T("Не удалось защитить настройки прокси.", "Failed to encrypt proxy settings.")); }
         finally { CryptographicOperations.ZeroMemory(bytes); }
     }
 
@@ -64,7 +66,7 @@ public sealed class ModelProxy(bool enabled, string scheme, string host, int por
         }
         catch (Exception ex) when (ex is CryptographicException or JsonException or FormatException or ArgumentException)
         {
-            throw new InvalidDataException("Сохраните параметры прокси заново в разделе «Модели».");
+            throw new InvalidDataException(CloudLocale.T("Сохраните параметры прокси заново в разделе «Модели».", "Re-save proxy settings in Models & Network."));
         }
     }
 }

@@ -31,22 +31,27 @@ internal sealed record Report(string Text, bool Speak = false)
     internal string? Legend { get; init; }
     internal string DisplayText => Legend == null ? Text : Text + "\n\n" + Legend;
 
-    string AnswerHeading => ReadingScope == null ? "Ответ модели" : $"Ответ модели · {ReadingScope}";
+    string AnswerHeading => ReadingScope == null
+        ? AppLocale.T("Ответ модели", "Model reply")
+        : AppLocale.T($"Ответ модели · {ReadingScope}", $"Model reply · {ReadingScope}");
 
     // The local heading cannot be set by a provider or by a label in a window.
     internal string Heading => Status switch
     {
-        StepStatus.Question => "Уточнение модели",
-        StepStatus.Calculated => $"Расчёт AERIS · {ReadingScope}",
-        StepStatus.Answer when CheckedSteps > 0 => $"{AnswerHeading} · проверено шагов — {CheckedSteps}",
-        StepStatus.Answer when ChangePossible => AnswerHeading + " · нет подтверждённых действий",
+        StepStatus.Question => AppLocale.T("Уточнение модели", "Clarification"),
+        StepStatus.Calculated => AppLocale.T($"Расчёт AERIS · {ReadingScope}", $"AERIS calculation · {ReadingScope}"),
+        StepStatus.Answer when CheckedSteps > 0 => AppLocale.T(
+            $"{AnswerHeading} · проверено шагов — {CheckedSteps}",
+            $"{AnswerHeading} · verified steps: {CheckedSteps}"),
+        StepStatus.Answer when ChangePossible => AnswerHeading + AppLocale.T(" · нет подтверждённых действий", " · no confirmed actions"),
         StepStatus.Answer => AnswerHeading,
         _ => ""
     };
 
     internal string Spoken => Status switch
     {
-        StepStatus.Answer when ChangePossible && CheckedSteps == 0 => "Выполнение не подтверждено. " + AnswerHeading + ". " + Text,
+        StepStatus.Answer when ChangePossible && CheckedSteps == 0 =>
+            AppLocale.T("Выполнение не подтверждено. ", "Execution not confirmed. ") + AnswerHeading + ". " + Text,
         StepStatus.Answer => AnswerHeading + ". " + Text,
         StepStatus.Question when Text.IndexOf('?') is var end && end > 0 &&
             Text.LastIndexOf('?') == end => Text[..(end + 1)],
@@ -66,7 +71,8 @@ internal sealed record Report(string Text, bool Speak = false)
     };
 
     // Use these only when the executor knows that it has not sent any input.
-    public static Report Missing(string label) => new($"Не вижу цели «{label}».") { Status = StepStatus.MissingTarget };
+    public static Report Missing(string label) => new(AppLocale.T($"Не вижу цели «{label}».", $"Target \"{label}\" not found."))
+        { Status = StepStatus.MissingTarget };
     public static Report NotStarted(string reason) => new(reason) { Status = StepStatus.NotStarted };
 
     public static Report Confirmed(string text, string? observed = null) =>
@@ -76,7 +82,8 @@ internal sealed record Report(string Text, bool Speak = false)
     public static Report Changed(string text) => new(text) { Status = StepStatus.NeedsVerification };
     public static Report NoEffect(string text) => new(text) { Status = StepStatus.NoEffect };
 
-    public static Report Cancelled { get; } = new("Действие отменено.") { Status = StepStatus.Cancelled };
-    public static Report Unknown { get; } = new("Не удалось проверить результат. Повторять действие не буду.", true)
-        { Status = StepStatus.Unknown };
+    public static Report Cancelled => new(AppLocale.T("Действие отменено.", "Action cancelled.")) { Status = StepStatus.Cancelled };
+    public static Report Unknown => new(AppLocale.T(
+        "Не удалось проверить результат. Повторять действие не буду.",
+        "Could not verify the result. Will not retry."), true) { Status = StepStatus.Unknown };
 }
