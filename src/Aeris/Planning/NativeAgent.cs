@@ -10,10 +10,12 @@ namespace Aeris;
 
 internal sealed partial class Desktop
 {
-    sealed class NativeAgent(Desktop desk, Job job, string rawGoal)
+    internal sealed class NativeAgent(Desktop desk, Job job, string rawGoal)
     {
-        const int MaxTurns = 30;
+        const int MaxTurns = 60;
         const int MaxRetainedImages = 10;
+        const int MaxRetainedTextObservations = 3;
+        const int MaxConsecutiveStalls = 5;
 
         internal const string SystemInstructions = """
             Ты AERIS — универсальный голосовой помощник на Windows с доступом к PowerShell (shell),
@@ -31,6 +33,9 @@ internal sealed partial class Desktop
                - найти и запустить любую программу или ярлык (Start Menu, Program Files, реестр, процессы);
                - прочитать, создать, преобразовать или обработать файлы, документы, архивы, буфер обмена
                  или автоматизацию приложений (COM, скрипты) и при необходимости показать результат;
+               - выполнить массовые или повторяющиеся операции с проектами, файлами или внешними сервисами
+                 через уже установленные на ПК консольные инструменты (CLI) и API — это в разы быстрее и
+                 надёжнее многократного прокликивания интерфейса;
                - получить системную информацию (время, диски, память, процессы, сеть).
                Учитывай, что это Windows PowerShell 5.1 (используй `;` вместо `&&`, проверяй `$LASTEXITCODE`).
             4. Переключение между окнами на любых мониторах: в контексте сразу виден список всех открытых окон
@@ -44,8 +49,9 @@ internal sealed partial class Desktop
                - Когда нужно получить список UI-элементов (#N) активного окна, вызови observe() (или activate_window с capture=true).
                - Когда нужно рассмотреть пиксели экрана, макет, изображение, проверить визуальный результат или найти
                  элемент вне списка #N — передай конкретный вопрос в observe(question=...) или view_image(path, question=...).
-               - Объединяй последовательные действия в один ход массивом вызовов, когда между ними не требуется
-                 смотреть промежуточный экран — это кратно ускоряет работу.
+               - Объединяй последовательные действия без промежуточного чтения экрана в один ход массивом вызовов
+                 (например: фокус на поле/адресную строку + ввод текста + клавиша/пауза, или несколько системных
+                 команд подряд) — между шагами в одном ходе фокус успевает переключиться, а работа идёт в разы быстрее.
                - После GUI-действия состояние активного окна и список элементов #N обновляются автоматически —
                  не вызывай лишний observe, если нужные элементы уже видны.
                - Если нужные данные не помещаются на одном экране (список, лента, таблица, документ), прокручивай
@@ -165,6 +171,8 @@ internal sealed partial class Desktop
             bool inVisionMode = false;
             bool lastToolFailed = false;
             int executedTools = 0;
+            int consecutiveStalls = 0;
+            string? lastTurnSignature = null;
             string? chainResponseId = null;
             string? chainModelLabel = null;
             int chainSentCount = 0;
@@ -282,6 +290,9 @@ internal sealed partial class Desktop
                     {
                         var call = calls[ci];
                         job.Cancellation.ThrowIfCancellationRequested();
+                        // Brief settle pause between chained GUI actions in one batch so focus/address bar catches up.
+                        if (ci > 0 && call.Name is "click" or "type_text" or "press_key" or "drag" or "scroll")
+                            await Task.Delay(60, job.Cancellation);
                         var toolSw = System.Diagnostics.Stopwatch.StartNew();
                         var (output, image) = await ExecuteTool(call);
                         executedTools++;
@@ -309,30 +320,80 @@ internal sealed partial class Desktop
                         messages.Add(AgentMessage.Tool(call.CallId, output, image));
                     }
                 }
+
+                var turnSig = BuildTurnSignature(calls, messages, lastToolFailed);
+                if (turnSig != null && turnSig == lastTurnSignature)
+                {
+                    consecutiveStalls++;
+                    if (consecutiveStalls >= MaxConsecutiveStalls)
+                    {
+                        AgentTraceLog.Write(desk.isolated, $"=== STALL [{jobTag}] turn={turn + 1} tools={executedTools} ===");
+                        return new("Не удалось продвинуться дальше: повторяется одно и то же действие без изменений.") { CheckedSteps = executedTools };
+                    }
+                }
+                else
+                {
+                    consecutiveStalls = 0;
+                    lastTurnSignature = turnSig;
+                }
             }
 
             AgentTraceLog.Write(desk.isolated, $"=== LIMIT [{jobTag}] maxTurns={MaxTurns} tools={executedTools} ===");
             return new("Достигнут лимит шагов на одно поручение.") { CheckedSteps = executedTools };
         }
 
-        bool PruneOldObservations()
+        static string? BuildTurnSignature(AgentToolCall[] calls, List<AgentMessage> messages, bool failed)
         {
-            // Keep the prefix immutable while under MaxRetainedImages so provider prompt caching stays ~95%+.
-            // When exceeding the cap, prune down to the 4 newest images in one batch so cache re-stabilizes cleanly.
-            int imageCount = messages.Count(m => m.Image != null);
-            if (imageCount <= MaxRetainedImages) return false;
+            // Scroll and wait are legitimately repeated while paging/loading; don't trip stall guard on them alone.
+            if (calls.Length == 1 && calls[0].Name is "scroll" or "wait" && !failed)
+                return null;
+            var sb = new StringBuilder();
+            foreach (var c in calls)
+                sb.Append(c.Name).Append(':').Append(c.Arguments).Append('|');
+            if (messages.Count > 0 && messages[^1].Role == AgentRole.ToolResult)
+                sb.Append(Short(messages[^1].Text, 240));
+            return sb.ToString();
+        }
+
+        bool PruneOldObservations() => PruneMessages(messages, MaxRetainedImages, MaxRetainedTextObservations);
+
+        internal static bool PruneMessages(
+            List<AgentMessage> messages,
+            int maxRetainedImages = MaxRetainedImages,
+            int maxRetainedTextObservations = MaxRetainedTextObservations)
+        {
+            // Keep the prefix immutable while under both caps so provider prompt caching stays high.
+            // In Spot-Eyes mode there are zero images in brain history, so prune stale UIA element dumps
+            // once more than maxRetainedTextObservations accumulate, keeping the 2 freshest intact.
+            int imageCount = 0;
+            int largeObsCount = 0;
+            for (int i = 0; i < messages.Count; i++)
+            {
+                var m = messages[i];
+                if (m.Image != null) imageCount++;
+                if (m.Role == AgentRole.ToolResult && m.Text.Contains("Видимые элементы (target=", StringComparison.Ordinal))
+                    largeObsCount++;
+            }
+            bool pruneImages = imageCount > maxRetainedImages;
+            bool pruneText = largeObsCount > maxRetainedTextObservations;
+            if (!pruneImages && !pruneText) return false;
+
             int seenImages = 0;
             int seenLargeObs = 0;
+            bool changed = false;
             for (int i = messages.Count - 1; i >= 0; i--)
             {
                 var m = messages[i];
-                if (m.Image != null)
+                if (pruneImages && m.Image != null)
                 {
                     seenImages++;
                     if (seenImages > 4)
+                    {
                         m = m with { Image = null };
+                        changed = true;
+                    }
                 }
-                if (m.Role == AgentRole.ToolResult && m.Text.Contains("Видимые элементы (target=", StringComparison.Ordinal))
+                if (pruneText && m.Role == AgentRole.ToolResult && m.Text.Contains("Видимые элементы (target=", StringComparison.Ordinal))
                 {
                     seenLargeObs++;
                     if (seenLargeObs > 2)
@@ -340,11 +401,12 @@ internal sealed partial class Desktop
                         var marker = m.Text.IndexOf("Видимые элементы (target=", StringComparison.Ordinal);
                         var head = marker > 0 ? m.Text[..marker].TrimEnd() : Short(m.Text, 240);
                         m = m with { Text = Short(head, 400) + "\n[устаревший список элементов скрыт]" };
+                        changed = true;
                     }
                 }
                 messages[i] = m;
             }
-            return true;
+            return changed;
         }
 
         internal static string BuildInitialContextTextSync(Desktop desk, string goalText)

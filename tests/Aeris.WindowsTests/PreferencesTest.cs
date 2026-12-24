@@ -116,11 +116,38 @@ internal static partial class Program
         Console.WriteLine("Speech setup & Whisper dialog PASS");
     }
 
+    static void CheckNativeAgentPruning()
+    {
+        var msgs = new List<AgentMessage> { AgentMessage.User("Выполни серию шагов", null) };
+        for (int i = 0; i < 3; i++)
+        {
+            msgs.Add(AgentMessage.Tool($"c{i}",
+                $"Выполнен клик #{i}.\n\nАктивное окно: Browser\nВидимые элементы (target='#N' или x,y 0..1000):\n#1 Кнопка {i}",
+                null));
+        }
+        // Under cap (3 UIA dumps, 0 images): must keep prefix intact for prompt caching.
+        Assert(!Desktop.NativeAgent.PruneMessages(msgs), "must not prune at or below text observation cap");
+
+        // 4th UIA dump in Spot-Eyes mode (0 images): must prune older dumps down to the 2 newest.
+        msgs.Add(AgentMessage.Tool("c3",
+            "Выполнен клик #3.\n\nАктивное окно: Browser\nВидимые элементы (target='#N' или x,y 0..1000):\n#1 Кнопка 3",
+            null));
+        Assert(Desktop.NativeAgent.PruneMessages(msgs), "Spot-Eyes text observations must prune even with 0 images");
+
+        int fullDumps = msgs.Count(m => m.Role == AgentRole.ToolResult && m.Text.Contains("Видимые элементы (target=", StringComparison.Ordinal));
+        int prunedDumps = msgs.Count(m => m.Role == AgentRole.ToolResult && m.Text.Contains("[устаревший список элементов скрыт]", StringComparison.Ordinal));
+        Assert(fullDumps == 2 && prunedDumps == 2, $"expected 2 full + 2 pruned dumps, got {fullDumps}/{prunedDumps}");
+        Assert(msgs[^1].Text.Contains("#1 Кнопка 3") && msgs[^2].Text.Contains("#1 Кнопка 2"), "newest 2 observations must stay intact");
+        Assert(msgs[1].Text.StartsWith("Выполнен клик #0."), "pruned entry must preserve action summary");
+        Console.WriteLine("NativeAgent Spot-Eyes pruning PASS");
+    }
+
     static async Task CheckUiRedesign()
     {
         CheckSettingsFile();
         CheckProxySettings();
         CheckSpeechSetup();
+        CheckNativeAgentPruning();
 
         var file = new OptionsFile(Path.Combine(Output, $"ui-s1-{Guid.NewGuid():N}"));
         var initial = new Options { Cloud = new(false), Voice = new(Microphone: false), Motion = true };
