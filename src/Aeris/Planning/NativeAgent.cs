@@ -17,6 +17,11 @@ internal sealed partial class Desktop
         const int MaxRetainedImages = 10;
         const int MaxRetainedTextObservations = 3;
         const int MaxConsecutiveStalls = 5;
+        const int CompactControlsChars = 3600;
+        const string ControlsHeader = "Видимые элементы (target='#N' или x,y 0..1000):";
+        const string NoControls = "UIA-элементы не получены. Используй скриншот или observe(question=...).";
+        const string AnalysisHeader = "\n\n[Визуальный анализ (";
+        const string AnalysisHint = ") — ВСЕ координаты x,y ниже УЖЕ в нормированной шкале 0..1000 для click(x, y); передавай их напрямую без пересчёта в пиксели]:\n";
 
         internal const string SystemInstructions = """
             Ты AERIS — универсальный голосовой помощник на Windows с доступом к PowerShell (shell),
@@ -425,16 +430,21 @@ internal sealed partial class Desktop
             int maxRetainedImages = MaxRetainedImages,
             int maxRetainedTextObservations = MaxRetainedTextObservations)
         {
-            // Keep the prefix immutable while under both caps so provider prompt caching stays high.
-            // In Spot-Eyes mode there are zero images in brain history, so prune stale UIA element dumps
-            // once more than maxRetainedTextObservations accumulate, keeping the 2 freshest intact.
+            static int SnapshotStart(AgentMessage m)
+            {
+                if (m.Role != AgentRole.ToolResult) return -1;
+                int start = m.Text.IndexOf(ControlsHeader, StringComparison.Ordinal);
+                return start >= 0 || m.Image == null ? start : m.Text.IndexOf(NoControls, StringComparison.Ordinal);
+            }
+
+            // Trim in batches to keep the request prefix stable between cleanups.
             int imageCount = 0;
             int largeObsCount = 0;
             for (int i = 0; i < messages.Count; i++)
             {
                 var m = messages[i];
                 if (m.Image != null) imageCount++;
-                if (m.Role == AgentRole.ToolResult && m.Text.Contains("Видимые элементы (target=", StringComparison.Ordinal))
+                if (SnapshotStart(m) >= 0)
                     largeObsCount++;
             }
             bool pruneImages = imageCount > maxRetainedImages;
@@ -447,6 +457,7 @@ internal sealed partial class Desktop
             for (int i = messages.Count - 1; i >= 0; i--)
             {
                 var m = messages[i];
+                int marker = pruneText ? SnapshotStart(m) : -1;
                 if (pruneImages && m.Image != null)
                 {
                     seenImages++;
@@ -456,16 +467,16 @@ internal sealed partial class Desktop
                         changed = true;
                     }
                 }
-                if (pruneText && m.Role == AgentRole.ToolResult && m.Text.Contains("Видимые элементы (target=", StringComparison.Ordinal))
+                if (marker >= 0 && ++seenLargeObs > 2)
                 {
-                    seenLargeObs++;
-                    if (seenLargeObs > 2)
-                    {
-                        var marker = m.Text.IndexOf("Видимые элементы (target=", StringComparison.Ordinal);
-                        var head = marker > 0 ? m.Text[..marker].TrimEnd() : Short(m.Text, 240);
-                        m = m with { Text = Short(head, 400) + "\n[устаревший список элементов скрыт]" };
-                        changed = true;
-                    }
+                    // The screenshot belongs to this snapshot. Keep the action and any
+                    // separate vision answer, which may contain the only copy of read text.
+                    var head = Short(m.Text[..marker].TrimEnd(), 400);
+                    int analysis = m.Text.IndexOf(AnalysisHint, marker, StringComparison.Ordinal);
+                    var tail = analysis < 0 ? "" : "\n[Анализ старого кадра, координаты устарели]\n" +
+                        m.Text[(analysis + AnalysisHint.Length)..];
+                    m = m with { Text = head + "\n[устаревший список элементов скрыт]" + tail, Image = null };
+                    changed = true;
                 }
                 messages[i] = m;
             }
@@ -597,8 +608,11 @@ internal sealed partial class Desktop
             var uTag = vUsage is { } vu ? $" in={vu.Input} out={vu.Output}" : "";
             AgentTraceLog.Write(desk.isolated,
                 $"    vision [{jobTag}] {vLabel} {vSw.ElapsedMilliseconds}ms img={obsImg.Length / 1024}KB{uTag} q={Short(question, 100)} -> {Short(vText.Replace('\n', ' '), 220)}");
-            return ($"{obsText}\n\n[Визуальный анализ ({vLabel}) — ВСЕ координаты x,y ниже УЖЕ в нормированной шкале 0..1000 для click(x, y); передавай их напрямую без пересчёта в пиксели]:\n{vText}", null);
+            return (WithVisionAnswer(obsText, vLabel, vText), null);
         }
+
+        internal static string WithVisionAnswer(string observation, string model, string answer) =>
+            $"{observation}{AnalysisHeader}{model}{AnalysisHint}{answer}";
 
         async Task<(string, byte[]?)> DoWebSearch(JsonElement args)
         {
@@ -762,7 +776,7 @@ internal sealed partial class Desktop
                 sb.AppendLine(monZoom != null
                     ? $"Приближена область {monZoom} монитора {monIdx} ({monArea.Width}x{monArea.Height}). Координаты 0..1000 относятся к приближённому кадру."
                     : $"Снят весь монитор {monIdx} ({monArea.Width}x{monArea.Height}). Координаты 0..1000 относятся ко всему монитору.");
-                AppendControls(sb, lastState, lastArea);
+                AppendControls(sb, lastState, lastArea, compact);
                 return (sb.ToString(), pic?.Bytes);
             }
 
@@ -793,7 +807,7 @@ internal sealed partial class Desktop
                 sb.AppendLine(overview);
                 sb.AppendLine();
                 sb.AppendLine($"Активная область: рабочий стол / панель задач ({display.Bounds.Width}x{display.Bounds.Height}).");
-                AppendControls(sb, lastState, lastArea);
+                AppendControls(sb, lastState, lastArea, compact);
                 return (sb.ToString(), pic?.Bytes);
             }
 
@@ -832,6 +846,8 @@ internal sealed partial class Desktop
                 state = await Read(job, () =>
                 {
                     var scan = Inspection.Read(app, display, token);
+                    // Shell controls remain available through observe() and on the desktop itself.
+                    if (compact) return scan;
                     var shellItems = ShellSurface.ReadCached(display, token);
                     return shellItems.Length > 0 ? scan with { Elements = [.. scan.Elements, .. shellItems] } : scan;
                 });
@@ -883,34 +899,58 @@ internal sealed partial class Desktop
             text.AppendLine($"Активное окно: {app.Surface.App} — {ProtectedScreen.Clean(state.Caption)} ({lastArea.Width}x{lastArea.Height})");
             if (activeZoom != null)
                 text.AppendLine($"Приближена область {activeZoom} (координаты 0..1000 относятся к приближённому кадру).");
-            AppendControls(text, state, lastArea);
+            AppendControls(text, state, lastArea, compact);
             return (text.ToString(), imageBytes);
         }
 
-        static void AppendControls(StringBuilder sb, Inspection state, Box area)
+        internal static void AppendControls(StringBuilder sb, Inspection state, Box area, bool compact)
         {
-            if (state.Elements.Length == 0)
+            int Priority(Fact f)
             {
-                sb.AppendLine("UIA-элементы не получены (используй координаты x,y по скриншоту 0..1000).");
-                return;
+                if (f.Focused) return 0;
+                if (f.Overlay is "menu" or "dialog") return 1;
+                if (!area.Contains(f.Rect.Center)) return 4;
+                // Preserve reading order for explicit observations.
+                return compact && f.Kind is "Text" or "Group" or "Pane" or "Image" ? 3 : 2;
             }
-            sb.AppendLine("Видимые элементы (target='#N' или x,y 0..1000):");
-            int count = 0;
-            foreach (var f in state.Elements)
+
+            int start = sb.Length;
+            int limit = compact ? start + CompactControlsChars : 10_000;
+            sb.AppendLine(ControlsHeader);
+            var captions = new List<Fact>();
+            var shown = new HashSet<string>();
+            foreach (var f in state.Elements.OrderBy(Priority))
             {
-                if (count >= 120 || sb.Length > 10_000) break;
-                if (f.Protected || !f.Enabled) continue;
+                if (f.Protected || !f.Enabled || f.Help.Contains(Privacy.Hidden)) continue;
+                if (compact && f.Overlay == "desktop-covered") continue;
+                // Only suppress redundant captions of controls actually shown. Equal
+                // labels on distinct buttons (or on text outside them) are significant.
+                if (f.Kind == "Text" && !f.Focused && (f.Value.Length == 0 || f.Value == f.Label) &&
+                    captions.Any(c => c.Label == f.Label && c.Overlay == f.Overlay && c.Rect.Covers(f.Rect)))
+                    continue;
                 var label = ProtectedScreen.Clean(f.Label);
                 var val = ProtectedScreen.Clean(f.Value);
                 if (label == Privacy.Hidden || val == Privacy.Hidden) continue;
                 if (string.IsNullOrWhiteSpace(label) && string.IsNullOrWhiteSpace(val) && f.Kind is not ("Edit" or "Document" or "Button"))
                     continue;
+                if (shown.Count >= 120 || sb.Length >= limit)
+                {
+                    if (compact) sb.AppendLine("Список сокращён. Для подробностей вызови observe().");
+                    break;
+                }
                 var tag = state.AssignShortRef(f);
+                if (!shown.Add(tag)) continue;
+                if (f.Kind is "Button" or "SplitButton" or "Hyperlink" or "MenuItem" or "CheckBox" or "RadioButton" or "TabItem")
+                    captions.Add(f);
                 var c = f.Rect.Center;
-                string coord = area.Contains(c)
-                    ? $"({ScreenPath.Relative(area, c).X},{ScreenPath.Relative(area, c).Y})"
-                    : $"[abs:{c.X},{c.Y}]";
-                sb.Append($"{tag} {coord} {f.Kind}");
+                sb.Append(tag);
+                if (area.Contains(c))
+                {
+                    var point = ScreenPath.Relative(area, c);
+                    sb.Append($" ({point.X},{point.Y})");
+                }
+                else sb.Append($" [abs:{c.X},{c.Y}]");
+                sb.Append(' ').Append(f.Kind);
                 if (f.Overlay.Length > 0) sb.Append($"[{f.Overlay}]");
                 if (f.Focused) sb.Append(" [focused]");
                 if (f.Checked is bool chk) sb.Append(chk ? " [checked]" : " [unchecked]");
@@ -918,7 +958,11 @@ internal sealed partial class Desktop
                 if (label.Length > 0) sb.Append($" «{Short(label, 80)}»");
                 if (val.Length > 0 && val != label) sb.Append($" = «{Short(val, 60)}»");
                 sb.AppendLine();
-                count++;
+            }
+            if (shown.Count == 0)
+            {
+                sb.Length = start;
+                sb.AppendLine(NoControls);
             }
         }
 

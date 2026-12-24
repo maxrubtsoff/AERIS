@@ -33,6 +33,12 @@ internal static partial class Program
     [STAThread]
     static int Main(string[] args)
     {
+        if (args is ["--native-context"])
+        {
+            CheckNativeAgentPruning();
+            CheckNativeContext();
+            return 0;
+        }
         if (args is ["--local-agent", ..])
         {
             if (!Console.IsInputRedirected || !Console.IsOutputRedirected) return 2;

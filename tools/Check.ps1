@@ -15,6 +15,10 @@ try {
     if ($LASTEXITCODE) { throw 'Unit tests failed' }
     & .\artifacts\dotnet\bin\Aeris.Probes\release\Aeris.Probes.exe
     if ($LASTEXITCODE) { throw 'Local budget simulation failed' }
+    if ($env:OS -eq 'Windows_NT') {
+        & .\artifacts\dotnet\bin\Aeris.WindowsTests\release\Aeris.WindowsTests.exe --native-context
+        if ($LASTEXITCODE) { throw 'Native agent context tests failed' }
+    }
     if ($Windows) {
         # Use the apphost for the PerMonitorV2 manifest on mixed-DPI desktops.
         & .\artifacts\dotnet\bin\Aeris.WindowsTests\release\Aeris.WindowsTests.exe
