@@ -202,7 +202,8 @@ internal sealed partial class Desktop
                         new UnboundedChannelOptions { SingleReader = true, SingleWriter = false });
                     var preExecuted = new Dictionary<string, (string Output, byte[]? Image, long Ms)>(StringComparer.Ordinal);
                     var preExecutedOrder = new List<AgentToolCall>();
-                    var streamDispatch = Task.Run(async () =>
+                    // Run on the current WPF SynchronizationContext (no Task.Run) so GUI/UIA/observe tools stay thread-affine.
+                    async Task DrainStreamAsync()
                     {
                         int dispatched = 0;
                         await foreach (var sc in streamChannel.Reader.ReadAllAsync(job.Cancellation))
@@ -215,7 +216,8 @@ internal sealed partial class Desktop
                             preExecutedOrder.Add(sc);
                             dispatched++;
                         }
-                    }, job.Cancellation);
+                    }
+                    var streamDispatch = DrainStreamAsync();
                     try
                     {
                         // Respect user-selected reasoning effort; bump "none" -> "low" for one turn only after a tool failure.
