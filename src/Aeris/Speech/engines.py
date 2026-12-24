@@ -81,9 +81,18 @@ class Recognizer:
             try:
                 gpu = candidate == "cuda"
                 if gpu and not dlls:
-                    paths = [ROOT / "speech-cuda/nvidia" / part / "bin" for part in ("cublas", "cudnn")]
-                    os.environ["PATH"] = os.pathsep.join([str(p) for p in paths] + [os.environ["PATH"]])
-                    dlls.extend(os.add_dll_directory(p) for p in paths)
+                    candidates = [ROOT / "speech-cuda/nvidia" / part / "bin" for part in ("cublas", "cudnn")]
+                    # Also support standard pip-installed nvidia-cublas-cu12 / nvidia-cudnn-cu12 inside site-packages.
+                    for base in __import__("sys").path:
+                        if not base:
+                            continue
+                        nv = Path(base) / "nvidia"
+                        if nv.is_dir():
+                            candidates.extend(nv / part / "bin" for part in ("cublas", "cudnn"))
+                    existing = [p for p in candidates if p.is_dir()]
+                    if existing:
+                        os.environ["PATH"] = os.pathsep.join([str(p) for p in existing] + [os.environ["PATH"]])
+                        dlls.extend(os.add_dll_directory(str(p)) for p in existing)
                 repo = "mobiuslabsgmbh--faster-whisper-large-v3-turbo" if gpu else "Systran--faster-whisper-small"
                 path = next(p for p in (cache / ("models--" + repo) / "snapshots").iterdir()
                             if (p / "model.bin").exists())
