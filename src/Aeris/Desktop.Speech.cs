@@ -54,7 +54,24 @@ internal sealed partial class Desktop
     long discardThrough = -1;
     internal event Action<SpeechEvent>? VoiceEvent;
     internal event Action<double>? MicrophoneLevel;
-    internal string SpeechStatus { get; private set; } = AppLocale.T("Микрофон готов.", "Microphone ready.");
+    enum SpeechStatusKind { Ready, Off, NeedsWhisper, NeedsVoice, Starting, Active, Failed }
+    SpeechStatusKind speechStatusKind = SpeechStatusKind.Ready;
+    internal string SpeechStatus => speechStatusKind switch
+    {
+        SpeechStatusKind.Off => AppLocale.T("Микрофон выключен.", "Microphone is off."),
+        SpeechStatusKind.NeedsWhisper => AppLocale.T(
+            "Голосовой движок Whisper не установлен. Откройте Настройки → Основное.",
+            "Local Whisper engine is not installed. Open Settings → General."),
+        SpeechStatusKind.NeedsVoice => AppLocale.T(
+            $"Чтобы вызвать меня по имени «{Options.Name}», добавьте голос.",
+            $"Add your voice to wake me by saying \"{Options.Name}\"."),
+        SpeechStatusKind.Starting => AppLocale.T("Включаю микрофон…", "Starting microphone…"),
+        SpeechStatusKind.Active => AppLocale.T("Микрофон включён", "Microphone active"),
+        SpeechStatusKind.Failed => AppLocale.T(
+            "Не удалось включить голосовое управление. Проверьте микрофон и нажмите «Сохранить».",
+            "Could not enable voice control. Check your microphone and click \"Save\"."),
+        _ => AppLocale.T("Микрофон готов.", "Microphone ready.")
+    };
 
     internal void Listen()
     {
@@ -68,9 +85,7 @@ internal sealed partial class Desktop
         if (listen && !isolated && !SpeechSetup.Inspect(Options.Voice.Recognizer).Ready)
         {
             microphoneState = Pose.Setup;
-            SpeechStatus = AppLocale.T(
-                "Голосовой движок Whisper не установлен. Откройте Настройки → Основное.",
-                "Local Whisper engine is not installed. Open Settings → General.");
+            speechStatusKind = SpeechStatusKind.NeedsWhisper;
             Speech.Command("off");
             ShowState();
             Panel.Mic.Text = SpeechStatus;
@@ -78,9 +93,8 @@ internal sealed partial class Desktop
             return;
         }
         microphoneState = listen ? Pose.Starting : Options.Voice.Microphone ? Pose.Setup : Pose.Off;
-        SpeechStatus = !Options.Voice.Microphone ? AppLocale.T("Микрофон выключен.", "Microphone is off.") :
-            !listen ? AppLocale.T($"Чтобы вызвать меня по имени «{Options.Name}», добавьте голос.", $"Add your voice to wake me by saying \"{Options.Name}\".") :
-            AppLocale.T("Включаю микрофон…", "Starting microphone…");
+        speechStatusKind = !Options.Voice.Microphone ? SpeechStatusKind.Off :
+            !listen ? SpeechStatusKind.NeedsVoice : SpeechStatusKind.Starting;
         Speech.Listen(Options.Voice, Options.Name, listen, Options.Commands[LocalCommand.Stop],
             stream: StreamSpeech, language: Options.ResolvedSpeechLanguage, shortPrompt: Options.ShortSpeechPrompt());
         ShowState();
@@ -199,9 +213,7 @@ internal sealed partial class Desktop
                     return;
                 }
                 microphoneState = Pose.Failed;
-                SpeechStatus = AppLocale.T(
-                    "Не удалось включить голосовое управление. Проверьте микрофон и нажмите «Сохранить».",
-                    "Could not enable voice control. Check your microphone and click \"Save\".");
+                speechStatusKind = SpeechStatusKind.Failed;
                 Panel.Mic.Text = SpeechStatus;
                 PreferencesWindow?.ShowSpeechStatus(SpeechStatus);
                 if (Active) Message(SpeechStatus);
@@ -219,7 +231,7 @@ internal sealed partial class Desktop
                 restartSpeech = false;
                 if (e.Event == "listening") retriedStartup = false;
                 microphoneState = null;
-                SpeechStatus = AppLocale.T("Микрофон включён", "Microphone active");
+                speechStatusKind = SpeechStatusKind.Active;
                 Panel.Mic.Text = SpeechStatus;
                 PreferencesWindow?.ShowSpeechStatus(SpeechStatus);
                 ShowState();
