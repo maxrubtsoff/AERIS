@@ -13,48 +13,62 @@
         <Border Background="{StaticResource Panel}" BorderThickness="0,0,1,0" BorderBrush="#1B2B44" Padding="14,20,14,16">
             <DockPanel>
                 <StackPanel DockPanel.Dock="Top" Margin="6,0,6,16">
-                    <DockPanel VerticalAlignment="Center">
-                        <Button x:Name="LangBtn" DockPanel.Dock="Right" Padding="8,3" FontSize="11.5"
-                                Background="#15233A" Foreground="{StaticResource Dim}" VerticalAlignment="Center"
-                                Content="AUTO" ToolTip="Язык интерфейса / Interface language"
-                                AutomationProperties.Name="Язык интерфейса"/>
-                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <Ellipse Width="22" Height="22" Margin="0,0,10,0">
-                                <Ellipse.Fill>
-                                    <RadialGradientBrush GradientOrigin=".35,.3" Center=".5,.5" RadiusX=".6" RadiusY=".6">
-                                        <GradientStop Color="#7DD3FC" Offset="0"/>
-                                        <GradientStop Color="#0284C7" Offset=".55"/>
-                                        <GradientStop Color="#312E81" Offset="1"/>
-                                    </RadialGradientBrush>
-                                </Ellipse.Fill>
-                            </Ellipse>
-                            <TextBlock Text="AERIS" FontSize="16" Foreground="{StaticResource Ink}" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                        </StackPanel>
-                    </DockPanel>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Ellipse Width="22" Height="22" Margin="0,0,10,0">
+                            <Ellipse.Fill>
+                                <RadialGradientBrush GradientOrigin=".35,.3" Center=".5,.5" RadiusX=".6" RadiusY=".6">
+                                    <GradientStop Color="#7DD3FC" Offset="0"/>
+                                    <GradientStop Color="#0284C7" Offset=".55"/>
+                                    <GradientStop Color="#312E81" Offset="1"/>
+                                </RadialGradientBrush>
+                            </Ellipse.Fill>
+                        </Ellipse>
+                        <TextBlock Text="AERIS" FontSize="16" Foreground="{StaticResource Ink}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                    </StackPanel>
                     <TextBox x:Name="SearchBox" Margin="0,14,0,0" ToolTip="Поиск по настройкам"
                              AutomationProperties.Name="Поиск по настройкам" FontSize="13" Padding="9,6"/>
                 </StackPanel>
 
-                <!-- Sidebar Footer: Live Today Spending + Stop Hotkey -->
-                <Border DockPanel.Dock="Bottom" CornerRadius="12" Background="#121E33" BorderBrush="#1F324F" BorderThickness="1"
-                        Padding="11,10" Margin="2,12,2,0">
-                    <StackPanel>
-                        <DockPanel>
-                            <TextBlock x:Name="TodayLabel" Text="Сегодня" FontSize="12" Foreground="{StaticResource Dim}"/>
-                            <TextBlock x:Name="TodaySpend" DockPanel.Dock="Right" Text="—" FontSize="12"
-                                       Foreground="{StaticResource Accent}" FontWeight="SemiBold" HorizontalAlignment="Right"/>
-                        </DockPanel>
-                        <Border Height="4" CornerRadius="2" Background="#1F324F" Margin="0,6,0,8">
-                            <Border x:Name="SpendBar" HorizontalAlignment="Left" Width="0" CornerRadius="2" Background="{StaticResource Accent}"/>
-                        </Border>
-                        <DockPanel>
-                            <TextBlock x:Name="StopLabel" Text="Стоп" FontSize="12" Foreground="{StaticResource Dim}" VerticalAlignment="Center"/>
-                            <Border DockPanel.Dock="Right" HorizontalAlignment="Right" CornerRadius="6" Background="#1D2E49" Padding="7,2">
-                                <TextBlock x:Name="Footer" FontSize="11.5" Foreground="{StaticResource Ink}"/>
+                <!-- Sidebar Footer: Live Today Spending + Compact Language Picker -->
+                <StackPanel DockPanel.Dock="Bottom" Margin="2,12,2,0">
+                    <Border CornerRadius="12" Background="#121E33" BorderBrush="#1F324F" BorderThickness="1"
+                            Padding="11,10">
+                        <StackPanel>
+                            <DockPanel>
+                                <TextBlock x:Name="TodayLabel" Text="Сегодня" FontSize="12" Foreground="{StaticResource Dim}"/>
+                                <TextBlock x:Name="TodaySpend" DockPanel.Dock="Right" Text="—" FontSize="12"
+                                           Foreground="{StaticResource Accent}" FontWeight="SemiBold" HorizontalAlignment="Right"/>
+                            </DockPanel>
+                            <Border Height="4" CornerRadius="2" Background="#1F324F" Margin="0,6,0,0">
+                                <Border x:Name="SpendBar" HorizontalAlignment="Left" Width="0" CornerRadius="2" Background="{StaticResource Accent}"/>
                             </Border>
+                        </StackPanel>
+                    </Border>
+                    <Button x:Name="LangBtn" Margin="0,8,0,0" Padding="10,7" Background="#121E33"
+                            HorizontalContentAlignment="Stretch" VerticalContentAlignment="Center"
+                            AutomationProperties.Name="Язык интерфейса">
+                        <DockPanel LastChildFill="True">
+                            <Path DockPanel.Dock="Right" Width="10" Height="6" Stretch="Uniform" VerticalAlignment="Center"
+                                  Stroke="{StaticResource Dim}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                  Data="M1,5 L5,1 L9,5"/>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <ContentControl x:Name="LangIconHost" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                <TextBlock x:Name="LangLabel" FontSize="12.5" Foreground="{StaticResource Ink}" VerticalAlignment="Center"
+                                           TextTrimming="CharacterEllipsis"/>
+                            </StackPanel>
                         </DockPanel>
-                    </StackPanel>
-                </Border>
+                    </Button>
+                    <Popup x:Name="LangPopup" PlacementTarget="{Binding ElementName=LangBtn}" Placement="Top"
+                           VerticalOffset="-6" StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade">
+                        <Border Background="#0F1A2E" BorderBrush="#2B4266" BorderThickness="1" CornerRadius="12"
+                                Padding="6" MinWidth="208">
+                            <Border.Effect>
+                                <DropShadowEffect BlurRadius="22" ShadowDepth="6" Opacity=".52" Color="#000000"/>
+                            </Border.Effect>
+                            <StackPanel x:Name="LangMenuItems"/>
+                        </Border>
+                    </Popup>
+                </StackPanel>
 
                 <ScrollViewer VerticalScrollBarVisibility="Auto" x:Name="Sections">
                     <StackPanel x:Name="Navigation"/>

@@ -15,18 +15,22 @@ public partial class Preferences : Window
 {
     readonly Options edit;
     readonly Desktop desktop;
+    readonly AppWindow? activeWindow;
     readonly Dictionary<string, (Button Button, StackPanel Content, string Detail)> pages = [];
     readonly List<(string Page, Action? Reveal, string Keywords)> searchIndex = [];
     readonly List<Action> apply = [];
     StackPanel content = null!;
     string activePage = "";
     string selectedUiLanguage = AppLocale.Auto;
+    string searchPlaceholder = "";
+    bool committed, suppressSearch;
     TextBox? wakeNameBox;
 
     internal Preferences(Desktop desktop, AppWindow? active)
     {
         InitializeComponent();
         this.desktop = desktop;
+        activeWindow = active;
         edit = JsonSerializer.Deserialize<Options>(JsonSerializer.Serialize(desktop.Options))!;
         selectedUiLanguage = AppLocale.NormalizeUiSetting(edit.Language);
         ApplyChromeLocalization();
@@ -42,18 +46,47 @@ public partial class Preferences : Window
                 area.Center.Y - (int)(Height * screen.Scale / 2)));
             RefreshSidebarSpend();
         };
+        Closed += (_, _) =>
+        {
+            if (!committed)
+            {
+                AppLocale.Apply(desktop.Options.Language);
+                CloudLocale.IsRussian = AppLocale.IsRussian;
+            }
+        };
 
-        GeneralPage();
-        ModelsPage();
-        PrivacyAndSpendingPage(active);
-
-        Navigate(pages.Keys.First());
-        Footer.Text = Shortcut(edit.Shortcuts.GetValueOrDefault(LocalCommand.Stop));
+        BuildPages(0);
         SetupSearch();
         ExportBtn.Click += (_, _) => ExportPreset(ReadCurrentCloudSnapshot());
         ImportBtn.Click += (_, _) => ImportPreset(c => ApplyImportedCloud?.Invoke(c));
         Save.Click += (_, _) => Commit();
         Cancel.Click += (_, _) => Close();
+    }
+
+    void BuildPages(int selectIndex)
+    {
+        pages.Clear();
+        Navigation.Children.Clear();
+        searchIndex.Clear();
+        apply.Clear();
+        fallbackCombos.Clear();
+        ApplyImportedCloud = null;
+        readCurrentCloud = null;
+        wakeNameBox = null;
+
+        apply.Add(() =>
+        {
+            bool changed = selectedUiLanguage != edit.Language;
+            edit.Language = selectedUiLanguage;
+            if (changed) edit.ApplyLanguageDefaults(selectedUiLanguage);
+        });
+
+        GeneralPage();
+        ModelsPage();
+        PrivacyAndSpendingPage(activeWindow);
+
+        var keys = pages.Keys.ToList();
+        Navigate(keys[Math.Clamp(selectIndex, 0, Math.Max(0, keys.Count - 1))]);
     }
 
     async void RefreshSidebarSpend()
@@ -88,8 +121,16 @@ public partial class Preferences : Window
         var searchLabel = AppLocale.T("Поиск по настройкам", "Search settings");
         SearchBox.ToolTip = searchLabel;
         AutomationProperties.SetName(SearchBox, searchLabel);
+        var nextPlaceholder = AppLocale.T("Поиск…", "Search…");
+        if (string.IsNullOrEmpty(searchPlaceholder) || SearchBox.Text == searchPlaceholder)
+        {
+            suppressSearch = true;
+            SearchBox.Text = nextPlaceholder;
+            SearchBox.Foreground = (Brush)FindResource("Dim");
+            suppressSearch = false;
+        }
+        searchPlaceholder = nextPlaceholder;
         TodayLabel.Text = AppLocale.T("Сегодня", "Today");
-        StopLabel.Text = AppLocale.T("Стоп", "Stop");
         var importTip = AppLocale.T("Загрузить настройки из файла", "Import settings from file");
         ImportBtn.ToolTip = importTip;
         AutomationProperties.SetName(ImportBtn, importTip);
@@ -103,71 +144,239 @@ public partial class Preferences : Window
 
     void SetupLanguageSwitch()
     {
-        var order = new[] { AppLocale.Auto, AppLocale.Russian, AppLocale.English };
-        void RefreshBadge()
-        {
-            var sysIso = AppLocale.DetectSystemLanguage().ToUpperInvariant();
-            LangBtn.Content = selectedUiLanguage switch
-            {
-                AppLocale.Russian => "RU",
-                AppLocale.English => "EN",
-                _ => "AUTO"
-            };
-            LangBtn.ToolTip = selectedUiLanguage switch
-            {
-                AppLocale.Russian => AppLocale.T("Язык интерфейса: Русский (нажмите для переключения)", "Interface language: Русский (click to switch)"),
-                AppLocale.English => AppLocale.T("Язык интерфейса: English (нажмите для переключения)", "Interface language: English (click to switch)"),
-                _ => AppLocale.T($"Язык интерфейса: Авто ({sysIso}) — нажмите для переключения", $"Interface language: Auto ({sysIso}) — click to switch")
-            };
-        }
-
-        RefreshBadge();
+        RefreshLanguageControl();
         LangBtn.Click += (_, _) =>
         {
-            int next = (Math.Max(0, Array.IndexOf(order, selectedUiLanguage)) + 1) % order.Length;
-            selectedUiLanguage = order[next];
-            RefreshBadge();
-            if (wakeNameBox != null)
-            {
-                var currentName = wakeNameBox.Text.Trim();
-                if (string.Equals(currentName, "Аэрис", StringComparison.OrdinalIgnoreCase) ||
-                    string.Equals(currentName, "Aeris", StringComparison.OrdinalIgnoreCase))
-                    wakeNameBox.Text = AppLocale.DefaultWakeName(AppLocale.ResolveUi(selectedUiLanguage));
-            }
+            if (LangPopup.IsOpen) { LangPopup.IsOpen = false; return; }
+            BuildLanguageMenu();
+            LangPopup.IsOpen = true;
         };
-        apply.Add(() =>
+    }
+
+    void RefreshLanguageControl()
+    {
+        var sysIso = AppLocale.DetectSystemLanguage().ToUpperInvariant();
+        LangIconHost.Content = selectedUiLanguage switch
         {
-            bool changed = selectedUiLanguage != edit.Language;
-            edit.Language = selectedUiLanguage;
-            if (changed) edit.ApplyLanguageDefaults(selectedUiLanguage);
-        });
+            AppLocale.Russian => CreateRussiaFlag(),
+            AppLocale.English => CreateUsFlag(),
+            _ => CreateGlobeIcon()
+        };
+        LangLabel.Text = selectedUiLanguage switch
+        {
+            AppLocale.Russian => "Русский",
+            AppLocale.English => "English",
+            _ => AppLocale.T($"Авто ({sysIso})", $"Auto ({sysIso})")
+        };
+        LangBtn.ToolTip = AppLocale.T("Выбрать язык интерфейса", "Choose interface language");
+    }
+
+    void BuildLanguageMenu()
+    {
+        LangMenuItems.Children.Clear();
+        var sysIso = AppLocale.DetectSystemLanguage().ToUpperInvariant();
+        var items = new (string Code, string Title, Func<UIElement> Icon)[]
+        {
+            (AppLocale.Auto, AppLocale.T($"Авто (система · {sysIso})", $"Auto (System · {sysIso})"), CreateGlobeIcon),
+            (AppLocale.Russian, "Русский", CreateRussiaFlag),
+            (AppLocale.English, "English", CreateUsFlag)
+        };
+
+        foreach (var (code, label, iconFactory) in items)
+        {
+            bool active = code == selectedUiLanguage;
+            var row = new DockPanel { LastChildFill = true };
+            if (active)
+            {
+                var check = new System.Windows.Shapes.Path
+                {
+                    Width = 12,
+                    Height = 10,
+                    Stretch = Stretch.Uniform,
+                    Stroke = (Brush)FindResource("Accent"),
+                    StrokeThickness = 2,
+                    StrokeStartLineCap = PenLineCap.Round,
+                    StrokeEndLineCap = PenLineCap.Round,
+                    StrokeLineJoin = PenLineJoin.Round,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Margin = new(10, 0, 0, 0),
+                    Data = Geometry.Parse("M1,5.5 L4.5,9 L11,1.5")
+                };
+                DockPanel.SetDock(check, Dock.Right);
+                row.Children.Add(check);
+            }
+
+            var left = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            var icon = iconFactory();
+            if (icon is FrameworkElement fe) fe.Margin = new(0, 0, 9, 0);
+            left.Children.Add(icon);
+            left.Children.Add(new TextBlock
+            {
+                Text = label,
+                FontSize = 13,
+                FontWeight = active ? FontWeights.SemiBold : FontWeights.Normal,
+                Foreground = active ? (Brush)FindResource("Accent") : (Brush)FindResource("Ink"),
+                VerticalAlignment = VerticalAlignment.Center
+            });
+            row.Children.Add(left);
+
+            var btn = new Button
+            {
+                Content = row,
+                Tag = code,
+                Padding = new(10, 7, 10, 7),
+                Margin = new(0, 1, 0, 1),
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                Background = active ? new SolidColorBrush(Color.FromArgb(42, 56, 189, 248)) : Brushes.Transparent,
+                BorderBrush = Brushes.Transparent
+            };
+            AutomationProperties.SetName(btn, label);
+            btn.Click += (_, _) => SelectUiLanguageLive(code);
+            LangMenuItems.Children.Add(btn);
+        }
+    }
+
+    internal void SelectUiLanguageLive(string nextLanguage)
+    {
+        LangPopup.IsOpen = false;
+        var normalized = AppLocale.NormalizeUiSetting(nextLanguage);
+        if (normalized == selectedUiLanguage) return;
+
+        // Snapshot current edits across tabs before rebuilding localized controls.
+        int currentIdx = Math.Max(0, pages.Keys.ToList().IndexOf(activePage));
+        foreach (var update in apply.Skip(1))
+        {
+            try { update(); }
+            catch { }
+        }
+
+        selectedUiLanguage = normalized;
+        edit.Language = normalized;
+        edit.ApplyLanguageDefaults(normalized);
+        AppLocale.Apply(normalized);
+        CloudLocale.IsRussian = AppLocale.IsRussian;
+
+        ApplyChromeLocalization();
+        RefreshLanguageControl();
+        BuildPages(currentIdx);
+        Error.Text = "";
+    }
+
+    static UIElement CreateGlobeIcon()
+    {
+        var canvas = new Canvas { Width = 16, Height = 16, VerticalAlignment = VerticalAlignment.Center };
+        var stroke = new SolidColorBrush(Color.FromRgb(56, 189, 248));
+        var circle = new System.Windows.Shapes.Ellipse
+        {
+            Width = 13, Height = 13, Stroke = stroke, StrokeThickness = 1.35
+        };
+        Canvas.SetLeft(circle, 1.5);
+        Canvas.SetTop(circle, 1.5);
+        var meridian = new System.Windows.Shapes.Ellipse
+        {
+            Width = 6.2, Height = 13, Stroke = stroke, StrokeThickness = 1.2
+        };
+        Canvas.SetLeft(meridian, 4.9);
+        Canvas.SetTop(meridian, 1.5);
+        var lines = new System.Windows.Shapes.Path
+        {
+            Stroke = stroke,
+            StrokeThickness = 1.2,
+            Data = Geometry.Parse("M 2,6 H 14 M 2,10 H 14")
+        };
+        canvas.Children.Add(circle);
+        canvas.Children.Add(meridian);
+        canvas.Children.Add(lines);
+        return canvas;
+    }
+
+    static UIElement CreateFlagHost(Canvas flagCanvas) => new Border
+    {
+        Width = 18,
+        Height = 12,
+        CornerRadius = new(2.5),
+        ClipToBounds = true,
+        BorderBrush = new SolidColorBrush(Color.FromArgb(72, 255, 255, 255)),
+        BorderThickness = new(0.6),
+        VerticalAlignment = VerticalAlignment.Center,
+        Child = flagCanvas
+    };
+
+    static UIElement CreateRussiaFlag()
+    {
+        var c = new Canvas { Width = 18, Height = 12 };
+        void Band(double y, Color color)
+        {
+            var r = new System.Windows.Shapes.Rectangle { Width = 18, Height = 4, Fill = new SolidColorBrush(color) };
+            Canvas.SetTop(r, y);
+            c.Children.Add(r);
+        }
+        Band(0, Color.FromRgb(255, 255, 255));
+        Band(4, Color.FromRgb(28, 87, 184));
+        Band(8, Color.FromRgb(213, 43, 30));
+        return CreateFlagHost(c);
+    }
+
+    static UIElement CreateUsFlag()
+    {
+        var c = new Canvas { Width = 18, Height = 12, Background = Brushes.White };
+        var red = new SolidColorBrush(Color.FromRgb(186, 36, 52));
+        double stripeH = 12.0 / 13.0;
+        for (int i = 0; i < 13; i += 2)
+        {
+            var r = new System.Windows.Shapes.Rectangle { Width = 18, Height = stripeH + 0.15, Fill = red };
+            Canvas.SetTop(r, i * stripeH);
+            c.Children.Add(r);
+        }
+        var canton = new System.Windows.Shapes.Rectangle
+        {
+            Width = 8.2,
+            Height = 7 * stripeH,
+            Fill = new SolidColorBrush(Color.FromRgb(42, 58, 122))
+        };
+        c.Children.Add(canton);
+        for (int row = 0; row < 3; row++)
+        {
+            int cols = row == 1 ? 3 : 4;
+            double x0 = row == 1 ? 1.8 : 1.0;
+            for (int col = 0; col < cols; col++)
+            {
+                var dot = new System.Windows.Shapes.Ellipse { Width = 1.05, Height = 1.05, Fill = Brushes.White };
+                Canvas.SetLeft(dot, x0 + col * 1.9);
+                Canvas.SetTop(dot, 1.0 + row * 1.95);
+                c.Children.Add(dot);
+            }
+        }
+        return CreateFlagHost(c);
     }
 
     void SetupSearch()
     {
-        string placeholder = AppLocale.T("Поиск…", "Search…");
-        SearchBox.Text = placeholder;
-        SearchBox.Foreground = (Brush)FindResource("Dim");
         SearchBox.GotKeyboardFocus += (_, _) =>
         {
-            if (SearchBox.Text == placeholder)
+            if (SearchBox.Text == searchPlaceholder)
             {
+                suppressSearch = true;
                 SearchBox.Text = "";
                 SearchBox.Foreground = (Brush)FindResource("Ink");
+                suppressSearch = false;
             }
         };
         SearchBox.LostKeyboardFocus += (_, _) =>
         {
             if (string.IsNullOrWhiteSpace(SearchBox.Text))
             {
-                SearchBox.Text = placeholder;
+                suppressSearch = true;
+                SearchBox.Text = searchPlaceholder;
                 SearchBox.Foreground = (Brush)FindResource("Dim");
+                suppressSearch = false;
             }
         };
         SearchBox.TextChanged += (_, _) =>
         {
+            if (suppressSearch) return;
             var q = SearchBox.Text.Trim();
-            if (q.Length < 2 || q == placeholder) return;
+            if (q.Length < 2 || q == searchPlaceholder) return;
             var hit = searchIndex.FirstOrDefault(e => e.Keywords.Contains(q, StringComparison.OrdinalIgnoreCase));
             if (hit.Page != null)
             {
@@ -191,6 +400,7 @@ public partial class Preferences : Window
             edit.Tools.Add(Tool.Automation);
             edit.Tools.Add(Tool.Input);
             desktop.Configure(edit);
+            committed = true;
             Close();
         }
         catch (Exception ex) when (ex is FormatException or ArgumentException or IOException or UnauthorizedAccessException)
