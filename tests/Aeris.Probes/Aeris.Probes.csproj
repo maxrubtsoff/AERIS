@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Aeris.Cloud/Aeris.Cloud.csproj" />
+    <ProjectReference Include="../../src/Aeris.Core/Aeris.Core.csproj" />
+    <Using Include="Aeris.Cloud" />
+    <Using Include="Aeris.Core" />
+  </ItemGroup>
+</Project>

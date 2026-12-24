@@ -1,0 +1,19 @@
+<Window x:Class="Aeris.UI.Marker" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="AERIS • Подсказка"
+        WindowStyle="None" ResizeMode="NoResize" ShowInTaskbar="False" Topmost="True"
+        Background="Transparent" AllowsTransparency="True" ShowActivated="False" IsHitTestVisible="False">
+    <Canvas>
+        <Grid x:Name="Outline">
+            <Border x:Name="Halo" BorderThickness="5" BorderBrush="#E6FFFFFF" CornerRadius="11"/>
+            <Border x:Name="Ring" BorderThickness="2.7" BorderBrush="#2453E5" CornerRadius="10"/>
+            <Ellipse x:Name="OvalHalo" Stroke="#E6FFFFFF" StrokeThickness="5" Visibility="Collapsed"/>
+            <Ellipse x:Name="Oval" StrokeThickness="2.7" Visibility="Collapsed"/>
+        </Grid>
+        <Path x:Name="Nib" Data="M0,0 L7,25 L12,16 L24,13 Z" Stroke="White" Fill="#2453E5" StrokeThickness="1.8" StrokeLineJoin="Round">
+            <Path.Effect><DropShadowEffect ShadowDepth="2" BlurRadius="4" Opacity=".45"/></Path.Effect>
+        </Path>
+        <Border x:Name="Card" Padding="8,6" ClipToBounds="True">
+            <TextBlock x:Name="Note" FontFamily="Segoe UI Variable Text, Segoe UI" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"/>
+        </Border>
+    </Canvas>
+</Window>

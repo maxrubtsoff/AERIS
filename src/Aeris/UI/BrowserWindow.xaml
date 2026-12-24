@@ -1,0 +1,33 @@
+<Window x:Class="Aeris.UI.BrowserWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="AERIS • Браузер" Width="1080" Height="740" MinWidth="580" MinHeight="380"
+        Background="{StaticResource Panel}" Foreground="{StaticResource Ink}" ShowActivated="True"
+        FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="14">
+    <DockPanel>
+        <Border DockPanel.Dock="Top" Padding="14,10">
+            <StackPanel>
+                <DockPanel Margin="0,0,0,10">
+                    <TextBlock Text="A E R I S" VerticalAlignment="Center" FontWeight="SemiBold" Foreground="{StaticResource Accent}" Margin="0,0,16,0"/>
+                    <Button DockPanel.Dock="Right" Content="Закрыть" x:Name="RemoveTab" Margin="6,0,0,0" ToolTip="Закрыть вкладку"/>
+                    <Button DockPanel.Dock="Right" Content="В окно" x:Name="Detach" Margin="6,0,0,0" ToolTip="Перенести вкладку в новое окно"/>
+                    <Button DockPanel.Dock="Right" Content="＋" x:Name="AddTab" ToolTip="Новая вкладка"/>
+                    <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                        <StackPanel x:Name="Headers" Orientation="Horizontal"/>
+                    </ScrollViewer>
+                </DockPanel>
+                <DockPanel>
+                    <Button Content="←" x:Name="Back" ToolTip="Назад"/>
+                    <Button Content="→" x:Name="Forward" ToolTip="Вперёд" Margin="5,0,8,0"/>
+                    <Button DockPanel.Dock="Right" Content="Перейти" x:Name="Go" Margin="8,0,0,0"/>
+                    <TextBox x:Name="Address" AutomationProperties.Name="Адрес или поиск" MaxLength="4096"/>
+                </DockPanel>
+            </StackPanel>
+        </Border>
+        <TextBlock x:Name="StatusLine" DockPanel.Dock="Bottom" Margin="14,8" FontSize="12"
+            TextTrimming="CharacterEllipsis" Foreground="{StaticResource Dim}"/>
+        <Grid x:Name="Pages">
+            <TextBlock Text="Адрес страницы или поисковый запрос" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{StaticResource Dim}" FontSize="21"/>
+        </Grid>
+    </DockPanel>
+</Window>

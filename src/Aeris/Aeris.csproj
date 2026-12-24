@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <Product>AERIS</Product>
+    <Version>1.0.0-rc.2</Version>
+    <ApplicationIcon Condition="'$(AerisIcon)' == ''">Assets\aeris.ico</ApplicationIcon>
+    <ApplicationIcon Condition="'$(AerisIcon)' != ''">$(AerisIcon)</ApplicationIcon>
+  </PropertyGroup>
+  <ItemGroup>
+    <Resource Include="Assets\aeris.ico" />
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4402.50" />
+    <PackageReference Include="NAudio.Wasapi" Version="3.4.0" />
+    <ProjectReference Include="../Aeris.Cloud/Aeris.Cloud.csproj" />
+    <ProjectReference Include="../Aeris.Core/Aeris.Core.csproj" />
+    <Content Include="Context/*.py;Context/model.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="Speech/*.py" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <EmbeddedResource Include="Web/Viewport.js" LogicalName="Aeris.Web.Viewport.js" />
+    <InternalsVisibleTo Include="Aeris.WindowsTests" />
+    <Using Include="System.IO" />
+    <Using Include="System.Net.Http" />
+  </ItemGroup>
+</Project>

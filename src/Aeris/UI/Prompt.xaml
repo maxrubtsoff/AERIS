@@ -1,0 +1,39 @@
+<Window x:Class="Aeris.UI.Prompt" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="AERIS • Надпись"
+        SizeToContent="WidthAndHeight" WindowStyle="None" ResizeMode="NoResize" ShowInTaskbar="False"
+        Topmost="True" Background="Transparent" AllowsTransparency="True" ShowActivated="False"
+        Focusable="False" Foreground="White" FontFamily="Segoe UI Variable Text, Segoe UI" UseLayoutRounding="True">
+    <StackPanel x:Name="Surface" Margin="12" MaxWidth="540">
+        <StackPanel.Resources>
+            <Style TargetType="TextBlock">
+                <Setter Property="TextWrapping" Value="Wrap"/>
+                <Setter Property="FontWeight" Value="SemiBold"/>
+                <Setter Property="FontSize" Value="14"/>
+                <Setter Property="Margin" Value="0,2"/>
+                <Setter Property="Effect">
+                    <Setter.Value><DropShadowEffect ShadowDepth="0" BlurRadius="4" Opacity="1"/></Setter.Value>
+                </Setter>
+            </Style>
+        </StackPanel.Resources>
+        <StackPanel IsHitTestVisible="False">
+            <StackPanel.Effect><DropShadowEffect ShadowDepth="0" BlurRadius="7" Opacity=".98"/></StackPanel.Effect>
+            <TextBlock x:Name="Mic" Visibility="Collapsed"/>
+            <TextBlock x:Name="NetworkStatus" Foreground="#FFE2A4" Visibility="Collapsed"
+                       Text="Нет сети. Доступны локальные действия."/>
+            <TextBlock x:Name="ProviderStatus" Visibility="Collapsed"/>
+            <TextBlock x:Name="BudgetStatus" Foreground="#FFE2A4" Visibility="Collapsed"/>
+            <TextBlock x:Name="ReviewHeading" FontWeight="Bold" Visibility="Collapsed" Foreground="#FFE2A4"/>
+            <TextBlock x:Name="ReplyOrigin" FontSize="13" Visibility="Collapsed"/>
+        </StackPanel>
+        <ScrollViewer x:Name="Scroll" VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled"
+                      Focusable="False" IsHitTestVisible="False" MaxHeight="420">
+            <Border x:Name="Ink" Padding="6,4">
+                <TextBlock x:Name="Reply" FontSize="21" TextWrapping="Wrap" FontWeight="SemiBold"/>
+            </Border>
+        </ScrollViewer>
+        <TextBlock x:Name="ConsentHint" Visibility="Collapsed" IsHitTestVisible="False"/>
+        <Button x:Name="FirstVoice" Content="Добавить голос" Visibility="Collapsed" HorizontalAlignment="Left"
+                Margin="0,8,0,0" Padding="13,6" Foreground="{StaticResource Accent}"/>
+        <WrapPanel x:Name="Choices"/>
+    </StackPanel>
+</Window>

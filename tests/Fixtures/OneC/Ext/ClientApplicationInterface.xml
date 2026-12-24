@@ -1,0 +1,18 @@
+﻿<?xml version="1.0" encoding="UTF-8"?>
+<ClientApplicationInterface xmlns="http://v8.1c.ru/8.2/managed-application/core" xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:type="InterfaceLayouter">
+	<top>
+		<panel id="ed456db7-2333-4b0d-b013-a6df47bf2ee5">
+			<uuid>93225f4a-b4d6-4066-963c-37f96a848e6d</uuid>
+		</panel>
+	</top>
+	<left>
+		<panel id="6a7bc107-eed5-4b1d-8b15-d9060179cf97">
+			<uuid>716f4d4e-fe99-45ff-907f-c8a7ba29ab60</uuid>
+		</panel>
+	</left>
+	<panelDef id="716f4d4e-fe99-45ff-907f-c8a7ba29ab60"/>
+	<panelDef id="a0ce5675-8269-441c-8249-4ce419228d20"/>
+	<panelDef id="17c8103d-c5c4-49cb-b1c2-f520d38f90c9"/>
+	<panelDef id="93225f4a-b4d6-4066-963c-37f96a848e6d"/>
+	<panelDef id="832936c2-1c75-4d06-a85e-4cefa9524969"/>
+</ClientApplicationInterface>

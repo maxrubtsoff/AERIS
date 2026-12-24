@@ -1,0 +1,39 @@
+# Локальные результаты, модели и данные пользователя
+/artifacts/
+/.local/
+/.env
+.env.*
+!.env.example
+*.user
+*.suo
+*.log
+*.partial
+*.gguf
+*.onnx
+*.safetensors
+*.pt
+*.pfx
+*.key
+*.dpapi
+
+# Среды разработки, сборки и тесты
+.vs/
+.idea/
+bin/
+obj/
+TestResults/
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+/tools/bench/frames/target/
+Thumbs.db
+Desktop.ini
+
+# Старые и новые файлы прогонов, если стенд запущен вручную
+/model-trial-*.jsonl
+/desktop-low-*.jsonl
+/low-*.jsonl
+/tools/bench/*.jsonl
+/docs/research/bench/*.jsonl

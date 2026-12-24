@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Data.Sqlite.Core" Version="10.0.16" />
+    <PackageReference Include="SQLitePCLRaw.provider.winsqlite3" Version="3.0.5" />
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.0.16" />
+    <InternalsVisibleTo Include="Aeris.Probes" />
+    <InternalsVisibleTo Include="Aeris.Tests" />
+    <InternalsVisibleTo Include="Aeris.WindowsTests" />
+  </ItemGroup>
+</Project>

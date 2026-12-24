@@ -1,0 +1,95 @@
+<Window x:Class="Aeris.UI.Preferences" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="AERIS • Настройки"
+        Icon="pack://application:,,,/Aeris;component/Assets/aeris.ico" Width="880" Height="680"
+        MinWidth="740" MinHeight="520" Background="{StaticResource Bg}" Foreground="{StaticResource Ink}" FontSize="13.5"
+        FontFamily="Segoe UI Variable Text, Segoe UI" WindowStartupLocation="Manual">
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="226"/>
+            <ColumnDefinition/>
+        </Grid.ColumnDefinitions>
+
+        <!-- Left Command Center Sidebar -->
+        <Border Background="{StaticResource Panel}" BorderThickness="0,0,1,0" BorderBrush="#1B2B44" Padding="14,20,14,16">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Top" Margin="6,0,6,16">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Ellipse Width="22" Height="22" Margin="0,0,10,0">
+                            <Ellipse.Fill>
+                                <RadialGradientBrush GradientOrigin=".35,.3" Center=".5,.5" RadiusX=".6" RadiusY=".6">
+                                    <GradientStop Color="#7DD3FC" Offset="0"/>
+                                    <GradientStop Color="#0284C7" Offset=".55"/>
+                                    <GradientStop Color="#312E81" Offset="1"/>
+                                </RadialGradientBrush>
+                            </Ellipse.Fill>
+                        </Ellipse>
+                        <TextBlock Text="AERIS" FontSize="16" Foreground="{StaticResource Ink}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                    </StackPanel>
+                    <TextBox x:Name="SearchBox" Margin="0,14,0,0" ToolTip="Поиск по настройкам"
+                             AutomationProperties.Name="Поиск по настройкам" FontSize="13" Padding="9,6"/>
+                </StackPanel>
+
+                <!-- Sidebar Footer: Live Today Spending + Stop Hotkey -->
+                <Border DockPanel.Dock="Bottom" CornerRadius="12" Background="#121E33" BorderBrush="#1F324F" BorderThickness="1"
+                        Padding="11,10" Margin="2,12,2,0">
+                    <StackPanel>
+                        <DockPanel>
+                            <TextBlock Text="Сегодня" FontSize="12" Foreground="{StaticResource Dim}"/>
+                            <TextBlock x:Name="TodaySpend" DockPanel.Dock="Right" Text="—" FontSize="12"
+                                       Foreground="{StaticResource Accent}" FontWeight="SemiBold" HorizontalAlignment="Right"/>
+                        </DockPanel>
+                        <Border Height="4" CornerRadius="2" Background="#1F324F" Margin="0,6,0,8">
+                            <Border x:Name="SpendBar" HorizontalAlignment="Left" Width="0" CornerRadius="2" Background="{StaticResource Accent}"/>
+                        </Border>
+                        <DockPanel>
+                            <TextBlock Text="Стоп" FontSize="12" Foreground="{StaticResource Dim}" VerticalAlignment="Center"/>
+                            <Border DockPanel.Dock="Right" HorizontalAlignment="Right" CornerRadius="6" Background="#1D2E49" Padding="7,2">
+                                <TextBlock x:Name="Footer" FontSize="11.5" Foreground="{StaticResource Ink}"/>
+                            </Border>
+                        </DockPanel>
+                    </StackPanel>
+                </Border>
+
+                <ScrollViewer VerticalScrollBarVisibility="Auto" x:Name="Sections">
+                    <StackPanel x:Name="Navigation"/>
+                </ScrollViewer>
+            </DockPanel>
+        </Border>
+
+        <!-- Right Main Content Area -->
+        <DockPanel Grid.Column="1">
+            <DockPanel DockPanel.Dock="Top" Margin="28,20,28,14">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button x:Name="ImportBtn" Width="34" Height="34" Padding="0" Margin="0,0,6,0"
+                            ToolTip="Загрузить настройки из файла" AutomationProperties.Name="Загрузить настройки из файла">
+                        <Path Width="15" Height="15" Stretch="Uniform" Stroke="{StaticResource Ink}" StrokeThickness="1.7"
+                              StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                              Data="M7.5,2 L7.5,10 M4.5,7 L7.5,10 L10.5,7 M2.5,11.5 L2.5,13 L12.5,13 L12.5,11.5"/>
+                    </Button>
+                    <Button x:Name="ExportBtn" Width="34" Height="34" Padding="0"
+                            ToolTip="Сохранить настройки в файл" AutomationProperties.Name="Сохранить настройки в файл">
+                        <Path Width="15" Height="15" Stretch="Uniform" Stroke="{StaticResource Ink}" StrokeThickness="1.7"
+                              StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                              Data="M7.5,10 L7.5,2 M4.5,5 L7.5,2 L10.5,5 M2.5,11.5 L2.5,13 L12.5,13 L12.5,11.5"/>
+                    </Button>
+                </StackPanel>
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock x:Name="Heading" FontWeight="SemiBold" FontSize="23" Foreground="{StaticResource Ink}"/>
+                    <TextBlock x:Name="Subtitle" Foreground="{StaticResource Dim}" TextWrapping="Wrap" Margin="0,4,0,0" FontSize="13"/>
+                </StackPanel>
+            </DockPanel>
+
+            <Border DockPanel.Dock="Bottom" BorderThickness="0,1,0,0" BorderBrush="#1B2B44" Background="#0D1626" Padding="26,13">
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" x:Name="Save" Style="{StaticResource PrimaryButton}" Content="Сохранить" Padding="20,8"/>
+                    <Button DockPanel.Dock="Right" Content="Отмена" Margin="0,0,10,0" IsCancel="True" x:Name="Cancel" Padding="15,8"/>
+                    <TextBlock x:Name="Error" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="#FDA4AF" FontSize="13" Margin="0,0,12,0"/>
+                </DockPanel>
+            </Border>
+
+            <ScrollViewer x:Name="Scroll" VerticalScrollBarVisibility="Auto" Padding="28,0,26,22" HorizontalContentAlignment="Stretch">
+                <ContentControl x:Name="Body" HorizontalContentAlignment="Stretch"/>
+            </ScrollViewer>
+        </DockPanel>
+    </Grid>
+</Window>

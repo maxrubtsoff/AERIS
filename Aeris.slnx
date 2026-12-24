@@ -1,0 +1,15 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Aeris.Cloud/Aeris.Cloud.csproj" />
+    <Project Path="src/Aeris.Core/Aeris.Core.csproj" />
+    <Project Path="src/Aeris/Aeris.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Aeris.ModelLab/Aeris.ModelLab.csproj" />
+    <Project Path="tests/Aeris.Probes/Aeris.Probes.csproj" />
+    <Project Path="tests/Aeris.Tests/Aeris.Tests.csproj" />
+    <Project Path="tests/Aeris.WindowsTests/Aeris.WindowsTests.csproj" />
+    <Project Path="tests/Invoices/Invoices.csproj" />
+    <Project Path="tests/WorkFile/WorkFile.csproj" />
+  </Folder>
+</Solution>
