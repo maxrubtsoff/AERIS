@@ -13,13 +13,15 @@
   <img src="https://img.shields.io/badge/.NET-10%20LTS-6366F1?logo=dotnet&logoColor=white" alt=".NET 10 LTS">
 </p>
 
+<h3 align="center">AERIS — Open-source AI Voice Assistant for Windows</h3>
+
 <p align="center">
-  <b>Talk to your Windows PC. It sees every monitor and gets it done.</b><br/>
-  <sub>Native voice &amp; visual desktop AI agent — works with your <b>ChatGPT subscription</b>, any API key, or local <b>Ollama</b>.</sub>
+  Control your desktop with your voice. AERIS sees your screen, understands your requests, and operates Windows applications across multiple monitors.<br/>
+  Use your <b>ChatGPT subscription</b>, connect cloud AI providers (<b>OpenAI</b>, <b>Claude</b>, <b>OpenRouter</b>, <b>DeepSeek</b>, <b>Gemini</b>, <b>Mistral</b>), or run <b>local models</b> with <b>Ollama</b> and <b>LM Studio</b>.
 </p>
 
 <p align="center">
-  <a href="https://github.com/maxrubtsoff/AERIS/releases/latest/download/AERIS-v1.0.0-rc.2-win-x64.zip">
+  <a href="https://github.com/maxrubtsoff/AERIS/releases/latest">
     <img src="https://img.shields.io/badge/Download_AERIS-Windows_x64_(Portable)-0284C7?style=for-the-badge&logo=windows&logoColor=white" alt="Download AERIS for Windows x64">
   </a>
 </p>
@@ -30,15 +32,16 @@
 
 ---
 
-## What You Can Ask AERIS
+## Why AERIS
 
-| Everyday Workflow | Example Voice Command |
-| :--- | :--- |
-| **Smart multi-monitor layouts** | *"Put the editor on the left, browser on the right, and move the messenger to the second monitor."* |
-| **Email drafts, human-approved** | *"Open my email, draft a polite reply to the latest message, and leave it as a draft so I can check and send it."* |
-| **Visual on-screen guidance** | *"Show me where Export / the setting I need is in this app."* |
-| **Instant system controls** | *"Lower volume to 20%, pause the video, and turn off Bluetooth."* |
-| **Research + deliver** | *"Look up the current exchange rate, save the chart, and send it to my colleague on Telegram."* |
+- **Use your existing ChatGPT subscription:** built-in **Sign in with ChatGPT (OAuth 2.0 + PKCE)** works with Plus/Pro directly — no API key required.
+- **Brain + Spot-Eyes architecture:** pick a fast reasoning model for planning (**Brain**) and a separate vision model (**Eyes**) invoked only when visual inspection is needed, plus configurable **Reasoning Effort** (`none` / `low` / `medium` / `high`).
+- **Cloud or 100% local AI:** connect OpenAI, Anthropic (Claude), OpenRouter, DeepSeek, Google Gemini, Mistral, or local **Ollama / LM Studio** servers with automatic fallback routing.
+- **Native Windows & multi-monitor control:** interacts with apps via **Windows UI Automation**, manages windows across multiple displays, controls system volume/Bluetooth, and runs PowerShell and file tools.
+- **Local Whisper speech + auto language detection:** runs **Whisper** offline on NVIDIA CUDA GPU or CPU, auto-detects your Windows language on first launch (with RU/EN UI and multilingual Whisper auto-detect in Settings), and supports optional cloud STT (**Inworld** or any OpenAI-compatible `/audio/transcriptions` endpoint).
+- **Floating Living Drop:** lightweight 60 FPS animated orb with one-click mic mute, visual status poses, and on-screen pointers.
+- **Privacy & spending guardrails:** credentials encrypted with **Windows DPAPI (`CurrentUser`)**, exclusion rules for private apps/windows/sites/tabs, optional session/day/month USD spending caps, and an instant **`Ctrl+Alt+F9`** emergency stop.
+- **Portable Windows build:** unzip and launch `Aeris.exe` — no installer or manual Python setup required.
 
 ---
 
@@ -47,11 +50,6 @@
 <p align="center">
   <img src="docs/assets/aeris-how-it-works.png" alt="How AERIS Works: Local Voice -> Brain + Spot-Eyes -> Windows Primitives -> Privacy & Control" width="880">
 </p>
-
-- **Zero API key required with ChatGPT:** built-in **Sign in with ChatGPT (OAuth 2.0 + PKCE)** uses your existing Plus/Pro allowance directly — no external CLI tools needed.
-- **Bring any model:** mix and match separate **Brain** and **Eyes** models across **OpenAI**, **Anthropic (Claude)**, **OpenRouter**, **DeepSeek**, **Mistral**, or local **Ollama / LM Studio**, with per-turn **Reasoning Effort** (`none` / `low` / `medium` / `high`).
-- **Offline voice by default:** runs **Whisper** locally (NVIDIA CUDA GPU or CPU) for wake-word detection and instant `"Stop"`. Optionally pair with cloud STT (**Inworld** or any OpenAI-compatible `/audio/transcriptions` endpoint).
-- **Private & safe:** credentials are encrypted locally via **Windows DPAPI (`CurrentUser`)**, sensitive apps/windows/websites can be excluded from capture, and **`Ctrl+Alt+F9`** halts any action immediately.
 
 ---
 
@@ -65,12 +63,55 @@ AERIS lives as a lightweight **60 FPS floating orb** pinned above your apps — 
 
 ---
 
+## Comparison with Similar Projects
+
+An overview based on publicly documented capabilities:
+
+| Capability | **AERIS** | [OpenAI Skydive](https://openai.com/index/meet-skydive/) | [Freefall](https://github.com/walidboulanouar/freefall) | [localdive](https://github.com/EschatiaLabs/localdive) |
+| :--- | :--- | :--- | :--- | :--- |
+| **License** | MIT (Open Source) | Closed source (ChatGPT app) | MIT (Open Source) | Apache-2.0 (Open Source) |
+| **Primary Focus** | Native Windows desktop automation with flexible model choice | Real-time audio/video desktop control inside ChatGPT | Multi-provider voice agent (macOS primary, Windows preview) | Fully local privacy-first agent with MCP integration |
+| **Windows Integration** | Native C# / WPF (`.NET 10`), UI Automation, multi-monitor layouts, system devices, portable ZIP | Windows 10/11 & macOS desktop app | Preview Windows installer (macOS primary) | Cross-platform CLI / Scoop / npx |
+| **AI Providers** | ChatGPT OAuth, OpenAI, Claude, OpenRouter, DeepSeek, Gemini, Mistral, Ollama, LM Studio | OpenAI (ChatGPT subscription) | OpenAI, Anthropic, Gemini, OpenRouter, DeepSeek, Ollama | Local models (Ollama, etc.) |
+| **Model Roles** | Split **Brain + Spot-Eyes** + per-turn Reasoning Effort + fallbacks | Unified streaming model | Configurable model backends | Local vision/text models |
+| **Speech Recognition** | Built-in offline **Whisper** (CUDA GPU / CPU), auto system language & multilingual detect + cloud STT | Cloud streaming audio | Cloud live audio + local fallback STT | Local voice & text |
+| **Privacy & Budget Controls** | App/window/site/tab exclusions, DPAPI vault, USD spending limits, `Ctrl+Alt+F9` stop | Action confirmations & `Escape` stop | Screen-capture consent prompts | Fully offline, no cloud accounts |
+
+---
+
 ## Quick Start
 
-1. Download **`AERIS-v1.0.0-rc.2-win-x64.zip`** from [**Releases**](https://github.com/maxrubtsoff/AERIS/releases/latest) and extract it anywhere.
-2. Run **`Aeris.exe`**. On first launch, AERIS notifies you and offers one-click automatic setup of the local **Whisper** speech engine (`~950 MB` for CPU or `~2.6 GB` with NVIDIA GPU acceleration — no manual Python installation needed).
-3. Right-click the Drop → **Settings → Models & Network** → click **Sign in with ChatGPT** *(or add your API key / local Ollama server)* and click **Save**.
-4. Click the Drop (or say the wake word) and give your first command.
+### System Requirements
+
+- **OS:** Windows 10 (build 19041+) or Windows 11 (`x64`)
+- **Audio:** Microphone for voice control *(optional — you can also click the Drop)*
+- **Local Whisper:** CPU mode (`~950 MB` one-time download) or NVIDIA GPU with CUDA (`~2.6 GB`, faster & more accurate)
+- **Languages:** **English** and **Russian** UI (auto-detected from your Windows display language; switchable anytime in **Settings → General**). Local Whisper automatically matches your system language or can be set to multilingual auto-detect.
+
+### Setup Steps
+
+1. Download the latest portable Windows archive (`AERIS-*-win-x64.zip`) from [**Releases**](https://github.com/maxrubtsoff/AERIS/releases/latest) and extract it anywhere.
+2. Run **`Aeris.exe`**. On first launch, AERIS offers one-click setup of the local **Whisper** speech engine (isolated environment — no manual Python installation needed).
+3. Right-click the Drop → **Settings → Models & Network** and choose how to connect a model:
+   - **ChatGPT Subscription (easiest):** click **Sign in with ChatGPT** to use your Plus/Pro plan directly.
+   - **Cloud API Key:** add a key for OpenAI, Anthropic (Claude), OpenRouter, DeepSeek, Gemini, or Mistral.
+   - **Local Models (free & offline):** add an **Ollama** or **LM Studio** profile from the built-in templates.
+4. Click **Save**, then click the Drop (or say **"Aeris"**) and try your first command.
+
+### 3 Simple Commands to Try First
+
+1. **Arrange windows:** *"Put the browser on the left and the editor on the right."*
+2. **Control Windows devices:** *"Lower the volume to 25%."*
+3. **Visual guidance:** *"Show me where the settings button is in this window."*
+
+### More Everyday Workflows
+
+| Workflow | Example Voice Command |
+| :--- | :--- |
+| **Multi-monitor layouts** | *"Move the messenger to the second monitor and maximize the browser here."* |
+| **Human-approved drafts** | *"Open my email, draft a polite reply to the latest message, and leave it as a draft so I can review and send it."* |
+| **System controls** | *"Lower volume to 20%, pause the video, and turn off Bluetooth."* |
+| **Background research + delivery** | *"Look up the current exchange rate, save the summary to a draft, and show it to me."* |
 
 ---
 
@@ -82,7 +123,7 @@ AERIS lives as a lightweight **60 FPS floating orb** pinned above your apps — 
 git clone https://github.com/maxrubtsoff/AERIS.git
 cd AERIS
 
-# Run offline unit tests (1,000+ tests, $0 cloud cost)
+# Run offline unit tests (1,060+ tests, $0 cloud cost)
 dotnet test tests/Aeris.Tests/Aeris.Tests.csproj -c Release
 
 # Build
@@ -101,7 +142,7 @@ AERIS/
 ├── src/
 │   ├── Aeris/              # WPF app: Living Drop, NativeAgent loop, Windows UIA/Input/Capture, Whisper setup & speech
 │   ├── Aeris.Cloud/        # Thin HTTP adapters (Responses, Chat Completions, Anthropic), ChatGPT OAuth PKCE, billing
-│   └── Aeris.Core/         # Core policies: speech routing, privacy masking, approvals, screen geometry
+│   └── Aeris.Core/         # Core policies: localization, speech routing, privacy masking, approvals, screen geometry
 ├── tests/
 │   ├── Aeris.Tests/        # Fast offline unit tests
 │   └── Aeris.WindowsTests/ # WPF UI, settings, and Windows OS integration tests
